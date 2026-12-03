@@ -23,50 +23,49 @@ const applyFirebaseConfig = (config: FirebaseWebConfig | null | undefined) => {
   return true;
 };
 
+const fetchFirebaseConfig = async (path: string, timeoutMs: number): Promise<FirebaseWebConfig> => {
+  const response = await fetch(path, {
+    cache: 'no-store',
+    credentials: 'same-origin',
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+
+  if (!response.ok || !(response.headers.get('content-type') || '').includes('application/json')) {
+    throw new Error(`Firebase config unavailable from ${path}`);
+  }
+
+  const config = (await response.json()) as FirebaseWebConfig;
+  if (!config.apiKey || !config.projectId) throw new Error(`Invalid Firebase config from ${path}`);
+  return config;
+};
+
 const loadFirebaseConfig = async () => {
   if (typeof window === 'undefined') return;
 
-  // Render can safely retrieve the public Firebase web config server-side.
-  // This avoids cross-origin requests to Firebase Hosting's reserved init
-  // endpoint, which intentionally does not expose CORS headers.
+  const current = (window as Window & { __MORNAI_FIREBASE_CONFIG__?: FirebaseWebConfig }).__MORNAI_FIREBASE_CONFIG__;
+  if (current?.apiKey && current?.projectId) return;
+
+  // Try Firebase Hosting and the app API concurrently. The first valid response wins,
+  // avoiding the old serial 3s + 2s wait on every cold page load.
   try {
-    const response = await fetch('/api/firebase-config', {
-      cache: 'no-store',
-      credentials: 'same-origin',
-      signal: AbortSignal.timeout(3000),
-    });
-
-    if (response.ok) {
-      const contentType = response.headers.get('content-type') || '';
-      if (contentType.includes('application/json')) {
-        const config = (await response.json()) as FirebaseWebConfig;
-        if (applyFirebaseConfig(config)) return;
-      }
-    }
-  } catch {
-    // Continue to Firebase Hosting/build-time config below.
-  }
-
-  // This is only reachable when the frontend itself is hosted by Firebase.
-  try {
-    const response = await fetch('/__/firebase/init.json', {
-      cache: 'no-store',
-      credentials: 'same-origin',
-      signal: AbortSignal.timeout(2000),
-    });
-
-    if (!response.ok) return;
-
-    const contentType = response.headers.get('content-type') || '';
-    if (!contentType.includes('application/json')) return;
-
-    const config = (await response.json()) as FirebaseWebConfig;
+    const config = await Promise.any([
+      fetchFirebaseConfig('/__/firebase/init.json', 2200),
+      fetchFirebaseConfig('/api/firebase-config', 2800),
+    ]);
     applyFirebaseConfig(config);
   } catch {
-    // Render/local builds can fall back to Vite environment configuration.
+    // firebase.ts can still use build-time Vite settings when available.
   }
 };
 
-loadFirebaseConfig()
-  .catch(() => undefined)
-  .finally(() => import('./main.tsx'));
+const hasBuildFirebaseKey =
+  typeof import.meta.env.VITE_FIREBASE_API_KEY === 'string' &&
+  import.meta.env.VITE_FIREBASE_API_KEY.trim().length > 0;
+
+if (hasBuildFirebaseKey) {
+  void import('./main.tsx');
+} else {
+  void loadFirebaseConfig()
+    .catch(() => undefined)
+    .finally(() => import('./main.tsx'));
+}

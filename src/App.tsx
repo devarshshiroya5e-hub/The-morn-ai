@@ -4,7 +4,6 @@ import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { collection, doc, getDoc, getDocs, onSnapshot, query, limit, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
 import { auth, db } from './lib/firebase';
 import { Navbar } from './components/Navbar';
-import { AuthModal } from './components/AuthModal';
 import { LegalModal } from './components/LegalModal';
 import { IncomingCallOverlay, IncomingCallInfo } from './components/IncomingCallOverlay';
 import { LandingPage } from './components/LandingPage';
@@ -12,6 +11,7 @@ import { buildMornaiNotifications, MornaiPreferences, nextDailyState, normalizeP
 
 // Keep the public landing page eager, and load heavier signed-in views only when
 // the user opens them. This reduces the JavaScript required by the first visit.
+const AuthModal = lazy(() => import('./components/AuthModal').then((m) => ({ default: m.AuthModal })));
 const StartupDetailModal = lazy(() => import('./components/StartupDetailModal').then((m) => ({ default: m.StartupDetailModal })));
 const FounderWorkspace = lazy(() => import('./components/FounderWorkspace').then((m) => ({ default: m.FounderWorkspace })));
 const TalentWorkspace = lazy(() => import('./components/TalentWorkspace').then((m) => ({ default: m.TalentWorkspace })));
@@ -1217,20 +1217,24 @@ export default function App() {
 
   const authModals = (
     <>
-      <AuthModal
-        isOpen={isAuthModalOpen}
-        onClose={() => setIsAuthModalOpen(false)}
-        onOpenLegal={() => setIsLegalModalOpen(true)}
-        initialMode={authMode}
-        onSuccess={(user) => {
-          setCurrentUser(user);
-          setIsLoggedIn(true);
-          setAutoRestoredSession(false);
-          setSessionRestoreComplete(true);
-          setIsAuthModalOpen(false);
-          showToast('Successfully authenticated!');
-        }}
-      />
+      {isAuthModalOpen && (
+        <Suspense fallback={null}>
+        <AuthModal
+          isOpen={isAuthModalOpen}
+          onClose={() => setIsAuthModalOpen(false)}
+          onOpenLegal={() => setIsLegalModalOpen(true)}
+          initialMode={authMode}
+          onSuccess={(user) => {
+            setCurrentUser(user);
+            setIsLoggedIn(true);
+            setAutoRestoredSession(false);
+            setSessionRestoreComplete(true);
+            setIsAuthModalOpen(false);
+            showToast('Successfully authenticated!');
+          }}
+        />
+        </Suspense>
+      )}
       
       <LegalModal
         isOpen={isLegalModalOpen}
