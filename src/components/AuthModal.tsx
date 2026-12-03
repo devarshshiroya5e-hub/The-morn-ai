@@ -372,7 +372,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const validateStep = () => {
     if (step === 1) {
       if (name.trim().length < 2) return 'Full name must be at least 2 characters.';
-      if (!/^\\S+@\\S+\\.\\S+$/.test(email.trim())) return 'Enter a valid email address.';
+      if (!/^\S+@\S+\.\S+$/.test(email.trim())) return 'Enter a valid email address.';
       if (!googleUser && password.length < 8) return 'Password must be at least 8 characters.';
       return '';
     }
