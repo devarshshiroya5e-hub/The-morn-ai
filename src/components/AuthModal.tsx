@@ -286,7 +286,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   }, [isOpen, initialMode]);
 
-  const progressSteps = 5;
+  const progressSteps = 2;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -372,47 +372,22 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const validateStep = () => {
     if (step === 1) {
       if (name.trim().length < 2) return 'Full name must be at least 2 characters.';
-      if (!/^\S+@\S+\.\S+$/.test(email.trim())) return 'Enter a valid email address.';
+      if (!/^\\S+@\\S+\\.\\S+$/.test(email.trim())) return 'Enter a valid email address.';
       if (!googleUser && password.length < 8) return 'Password must be at least 8 characters.';
       return '';
     }
-    if (step === 2) return '';
-    if (step === 3) {
-      if (skills.length < 3) return 'Select at least 3 skills so your profile can be matched properly.';
-      const titleError = min(profileTitle, 3, role === 'founder' ? 'Your founder focus' : 'Professional title');
-      if (titleError) return titleError;
-      if (!experienceLevel) return 'Choose your experience level.';
-      return min(contribution, 40, 'Your contribution');
-    }
-    if (step === 4) {
+
+    if (step === 2) {
       if (role === 'founder') {
-        return (
-          min(startup, 2, 'Startup name') ||
-          min(industry, 2, 'Industry') ||
-          (!stage ? 'Choose a startup stage.' : '') ||
-          min(problem, 40, 'Problem') ||
-          min(targetCustomer, 25, 'Target customer') ||
-          (!traction ? 'Choose your traction stage.' : '') ||
-          min(previousWins, 40, 'Relevant experience or previous wins')
-        );
+        return min(startup, 2, 'Startup name') || min(industry, 2, 'Industry');
       }
+
       return (
-        min(desiredRole, 3, 'Desired role') ||
-        min(focusAreas, 25, 'Problem areas you want to work on') ||
-        min(achievements, 40, 'Achievements or proof of work') ||
-        min(idealStartup, 25, 'Ideal startup')
+        min(desiredRole, 3, 'Desired startup role') ||
+        (skills.length < 1 ? 'Add at least one skill so founders can find you.' : '')
       );
     }
-    if (step === 5) {
-      if (!countryCode) return 'Choose your region.';
-      if (!availability) return 'Choose your availability.';
-      if (!workStyle) return 'Choose your preferred work style.';
-      return (
-        min(goal, 30, 'Your 90-day goal') ||
-        min(motivation, 30, 'Your motivation') ||
-        min(story, 60, 'Your profile story')
-      );
-    }
+
     return '';
   };
 
@@ -457,8 +432,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       email: fu.email || email,
       role,
       avatar: fu.photoURL || avatar(displayName),
-      title: role === 'founder' ? profileTitle.trim() : desiredRole.trim(),
-      bio: story.trim(),
+      title: role === 'founder' ? (profileTitle.trim() || 'Founder') : desiredRole.trim(),
+      bio: story.trim() || contribution.trim(),
       skills,
       onboarding,
     };
@@ -565,16 +540,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   };
 
-  const next = () => {
-    const validation = validateStep();
-    if (validation) {
-      setError(validation);
-      return;
-    }
-    setError('');
-    setStep((s) => Math.min(progressSteps, s + 1));
-  };
-
   const done = async () => {
     const validation = validateStep();
     if (validation) {
@@ -643,7 +608,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </div>
 
               <div className="grid lg:grid-cols-[1fr_1.08fr]">
-                <aside className="mornai-auth-glass-side relative hidden min-h-[760px] overflow-hidden border-r border-white/70 p-10 lg:flex lg:flex-col lg:justify-between">
+                <aside className="mornai-auth-glass-side relative hidden min-h-[620px] overflow-hidden border-r border-white/70 p-10 lg:flex lg:flex-col lg:justify-between">
                   <div className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-violet-200/45 blur-3xl" />
                   <div className="pointer-events-none absolute -bottom-28 -left-24 h-80 w-80 rounded-full bg-blue-200/45 blur-3xl" />
                   <div className="relative">
@@ -696,7 +661,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   </div>
                 </aside>
 
-                <section className="mornai-auth-content relative min-h-[760px] bg-white/[0.48] p-6 sm:p-10">
+                <section className="mornai-auth-content relative min-h-[620px] bg-white/[0.48] p-6 sm:p-10">
                   <div className="absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-white/65 to-transparent pointer-events-none" />
                   {mode === 'signup' && (
                     <div className="relative z-10 mb-8">
@@ -793,115 +758,58 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
                         {step === 2 && (
                           <>
-                            <Head n="02" title="What is your role?" text="This determines which questions we ask next and what MornAI emphasizes in your profile." />
-                            <div className="mt-7 grid gap-4 sm:grid-cols-2">
-                              <Role selected={role === 'founder'} click={() => setRole('founder')} icon={<Rocket />} title="Founder / Co-founder" text="I'm building a startup and want strategy, execution and the right people." />
-                              <Role selected={role === 'employee'} click={() => setRole('employee')} icon={<UsersRound />} title="Startup worker / contributor" text="I want to contribute skills, join strong startups and find meaningful work." />
-                            </div>
-                            <Next back={() => setStep(1)} next={next} />
-                          </>
-                        )}
+                            <Head n="02" title="Set up your profile" text="Choose your path and add only the information needed to make your account useful. You can complete the rest later." />
 
-                        {step === 3 && (
-                          <>
-                            <Head n="03" title="Make your skills searchable" text="Choose at least 3 skills and describe what you actually bring to a team. Better context creates better matching." />
-                            <div className="relative mt-6">
-                              <Search className="absolute left-4 top-4 h-5 w-5 text-slate-400" />
-                              <input
-                                autoFocus
-                                value={query}
-                                onChange={(e) => setQuery(e.target.value)}
-                                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addSkill(query); } }}
-                                placeholder="Search skills — product design, Python, sales..."
-                                className={`mornai-signup-field w-full rounded-2xl py-4 pl-12 pr-4 text-sm text-slate-900 outline-none backdrop-blur-2xl transition-all placeholder:text-slate-400 focus:bg-white/80 ${query ? 'is-typing' : ''}`}
-                              />
-                              {query && (
-                                <div className="absolute z-20 mt-2 w-full overflow-hidden rounded-2xl border border-white/80 bg-white/90 shadow-2xl backdrop-blur-2xl">
-                                  {matches.map((x) => (
-                                    <button key={x} type="button" onClick={() => addSkill(x)} className="block w-full px-4 py-3 text-left text-sm text-slate-700 transition-colors hover:bg-indigo-50">{x}</button>
-                                  ))}
-                                  {!matches.length && <button type="button" onClick={() => addSkill(query)} className="w-full px-4 py-3 text-left text-sm text-indigo-600">Add “{query}”</button>}
+                            <div className="mt-6 grid gap-3 sm:grid-cols-2">
+                              <Role selected={role === 'founder'} click={() => setRole('founder')} icon={<Rocket />} title="Founder / Co-founder" text="I'm building a startup and want to find the right people." />
+                              <Role selected={role === 'employee'} click={() => setRole('employee')} icon={<UsersRound />} title="Contributor" text="I want to use my skills and join a startup team." />
+                            </div>
+
+                            {role === 'founder' ? (
+                              <div className="mt-6 grid gap-4 sm:grid-cols-2">
+                                <Text ai={false} p="Startup / project name" v={startup} s={setStartup} min={2} />
+                                <Text ai={false} p="Industry" v={industry} s={setIndustry} min={2} />
+                                <Select p="Current stage (optional)" value={stage} set={setStage} options={['Idea','MVP','Early traction','Growing team']} />
+                              </div>
+                            ) : (
+                              <>
+                                <div className="mt-6">
+                                  <Text ai={false} p="Desired startup role (e.g. Video Editor, Developer)" v={desiredRole} s={setDesiredRole} min={3} />
                                 </div>
-                              )}
-                            </div>
-                            <div className="mt-5 flex min-h-16 flex-wrap gap-2">
-                              {skills.map((x) => (
-                                <motion.button key={x} initial={{ opacity: 0, scale: .82 }} animate={{ opacity: 1, scale: 1 }} type="button" onClick={() => setSkills(skills.filter((s) => s !== x))} className="rounded-full bg-indigo-50 px-3 py-1.5 text-sm font-semibold text-indigo-700 transition-transform hover:scale-105">{x} ×</motion.button>
-                              ))}
-                            </div>
-                            <div className="mt-5 grid gap-4 sm:grid-cols-2">
-                              <Text ai={false} p={role === 'founder' ? 'Founder focus (e.g. product + growth)' : 'Professional title (e.g. Frontend Developer)'} v={profileTitle} s={setProfileTitle} min={3} />
-                              <Select p="Experience level" value={experienceLevel} set={setExperienceLevel} options={['Student / Early career','1–2 years','3–5 years','6–10 years','10+ years']} />
-                            </div>
-                            <TextArea label={role === 'founder' ? 'What can you personally contribute to the startup? (minimum 40 characters)' : 'What can a startup count on you to deliver? (minimum 40 characters)'} value={contribution} set={setContribution} min={40} rows={5} />
-                            <Error text={error} />
-                            <Next back={() => setStep(2)} next={next} />
-                          </>
-                        )}
-
-                        {step === 4 && role === 'founder' && (
-                          <>
-                            <Head n="04" title="Tell MornAI about the company" text="These answers become structured startup context that can improve your roadmap, AI advice and matching." />
-                            <div className="mt-6 grid gap-4 sm:grid-cols-2">
-                              <Text ai={false} p="Startup / project name" v={startup} s={setStartup} min={2} />
-                              <Text ai={false} p="Industry" v={industry} s={setIndustry} min={2} />
-                              <Select p="Current stage" value={stage} set={setStage} options={['Idea','MVP','Early traction','Growing team']} />
-                              <Select p="Current traction" value={traction} set={setTraction} options={['Pre-launch','MVP users','Early revenue','Growing revenue','Established customer base']} />
-                            </div>
-                            <TextArea label="What painful problem are you solving? (minimum 40 characters)" value={problem} set={setProblem} min={40} rows={4} />
-                            <TextArea label="Who is the target customer and why do they care? (minimum 25 characters)" value={targetCustomer} set={setTargetCustomer} min={25} rows={3} />
-                            <TextArea label="What relevant experience or previous wins should people know? (minimum 40 characters)" value={previousWins} set={setPreviousWins} min={40} rows={4} />
-                            <Error text={error} />
-                            <Next back={() => setStep(3)} next={next} />
-                          </>
-                        )}
-
-                        {step === 4 && role === 'employee' && (
-                          <>
-                            <Head n="04" title="Show what kind of builder you are" text="This information makes your profile much more useful to founders looking for the right contributor." />
-                            <div className="mt-6 grid gap-4 sm:grid-cols-2">
-                              <Text p="Desired startup role" v={desiredRole} s={setDesiredRole} min={3} />
-                              <Text p="Ideal startup / environment" v={idealStartup} s={setIdealStartup} min={25} />
-                            </div>
-                            <TextArea label="What startup problems do you want to work on? (minimum 25 characters)" value={focusAreas} set={setFocusAreas} min={25} rows={3} />
-                            <TextArea label="What achievement, project or proof of work best represents you? (minimum 40 characters)" value={achievements} set={setAchievements} min={40} rows={4} />
-                            <Error text={error} />
-                            <Next back={() => setStep(3)} next={next} />
-                          </>
-                        )}
-
-                        {step === 5 && (
-                          <>
-                            <Head n="05" title="Give your profile a point of view" text="These answers make your profile human, useful and specific instead of another empty résumé." />
-                            <div className="mt-6 grid gap-4 sm:grid-cols-2">
-                              <label className="block">
-                                <span className="mb-2 block text-xs font-bold text-slate-500">Your region / country</span>
-                                <select
-                                  required
-                                  value={countryCode}
-                                  onChange={(event) => setCountryCode(event.target.value)}
-                                  className="mornai-signup-field w-full rounded-2xl px-4 py-3.5 text-sm text-slate-700 outline-none backdrop-blur-2xl transition-all focus:bg-white/80"
-                                >
-                                  {REGION_OPTIONS.map(([code, label]) => (
-                                    <option key={code} value={code}>{label}</option>
+                                <div className="relative mt-5">
+                                  <Search className="absolute left-4 top-4 h-5 w-5 text-slate-400" />
+                                  <input
+                                    value={query}
+                                    onChange={(e) => setQuery(e.target.value)}
+                                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addSkill(query); } }}
+                                    placeholder="Add your key skills (e.g. React, video editing)"
+                                    className={`mornai-signup-field w-full rounded-2xl py-4 pl-12 pr-4 text-sm text-slate-900 outline-none backdrop-blur-2xl transition-all placeholder:text-slate-400 focus:bg-white/80 ${query ? 'is-typing' : ''}`}
+                                  />
+                                  {query && (
+                                    <div className="absolute z-20 mt-2 w-full overflow-hidden rounded-2xl border border-white/80 bg-white/95 shadow-2xl backdrop-blur-2xl">
+                                      {matches.map((skill) => (
+                                        <button key={skill} type="button" onClick={() => addSkill(skill)} className="block w-full px-4 py-3 text-left text-sm text-slate-700 transition-colors hover:bg-indigo-50">{skill}</button>
+                                      ))}
+                                      {!matches.length && (
+                                        <button type="button" onClick={() => addSkill(query)} className="w-full px-4 py-3 text-left text-sm text-indigo-600">Add “{query}”</button>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                                <div className="mt-4 flex flex-wrap gap-2">
+                                  {skills.map((skill) => (
+                                    <button key={skill} type="button" onClick={() => setSkills((current) => current.filter((item) => item !== skill))} className="rounded-full bg-indigo-50 px-3 py-1.5 text-sm font-semibold text-indigo-700 transition-colors hover:bg-indigo-100">{skill} ×</button>
                                   ))}
-                                </select>
-                              </label>
-                              <Select p="Availability" value={availability} set={setAvailability} options={['Part-time (5–20 hours / week)','Full-time (20+ hours / week)','Flexible / project-based']} />
-                              <Select p="Preferred work style" value={workStyle} set={setWorkStyle} options={['Remote','Hybrid','In-person','Flexible']} />
-                            </div>
-                            <p className="mt-2 text-[10px] leading-5 text-slate-400">Your region controls how MornAI displays money such as startup valuation, role compensation and Pro pricing. You can change it later in your profile.</p>
-                            <TextArea label="What do you want to accomplish in the next 90 days? (minimum 30 characters)" value={goal} set={setGoal} min={30} rows={3} />
-                            <TextArea label="Why do you want to build or work with startups? (minimum 30 characters)" value={motivation} set={setMotivation} min={30} rows={3} />
-                            <TextArea label="Write a strong profile story: experience, strengths, interests and what kind of impact you want to create. (minimum 60 characters)" value={story} set={setStory} min={60} rows={6} />
-                            <div className="mt-5 rounded-2xl border border-emerald-100 bg-emerald-50/85 p-4 text-sm text-emerald-800">
-                              <CheckCircle2 className="mr-2 inline h-4 w-4" />
-                              Every answer is saved to your profile and can be edited later.
-                            </div>
+                                </div>
+                              </>
+                            )}
+
+                            <p className="mt-4 text-xs leading-5 text-slate-400">You can add your experience, availability, goals and a detailed introduction from your profile after signing up.</p>
                             <Error text={error} />
-                            <Next back={() => setStep(4)} next={done} label="Create my profile" loading={loading} />
+                            <Next back={() => setStep(1)} next={done} label="Create my profile" loading={loading} />
                           </>
                         )}
+
                       </motion.div>
                     )}
                   </AnimatePresence>
@@ -922,7 +830,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
 const Head = ({ n, title, text }: any) => (
   <>
-    <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-xs font-bold tracking-[.2em] text-indigo-600">{n} / 05</motion.span>
+    <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-xs font-bold tracking-[.2em] text-indigo-600">{n} / 02</motion.span>
     <h2 className="mt-3 text-3xl font-bold tracking-tight text-slate-950">{title}</h2>
     <p className="mt-2 text-sm leading-7 text-slate-500">{text}</p>
   </>
