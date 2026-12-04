@@ -76,11 +76,11 @@ export const AiCoFounderDrawer: React.FC<AiCoFounderDrawerProps> = ({
     try {
       const messageQuery = query(
         collection(db, 'users', currentUser.id, 'aiChats', chatId, 'messages'),
-        orderBy('createdAt', 'asc'),
+        orderBy('createdAt', 'desc'),
         limit(100),
       );
       const result = await getDocs(messageQuery);
-      setMessages(result.docs.map((item) => ({ id: item.id, ...(item.data() as Omit<ChatMessage, 'id'>) })));
+      setMessages(result.docs.reverse().map((item) => ({ id: item.id, ...(item.data() as Omit<ChatMessage, 'id'>) })));
     } catch (error) {
       console.error('Unable to load MornAI chat history:', error);
       setMessages([]);
@@ -228,12 +228,12 @@ export const AiCoFounderDrawer: React.FC<AiCoFounderDrawerProps> = ({
           <button type="button" onClick={onClose} aria-label="Close MornAI" className="grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-white/10 hover:text-white md:hidden"><X className="h-4 w-4" /></button>
         </div>
         <div className="p-3">
-          <button type="button" onClick={startNewChat} className="flex w-full items-center justify-center gap-2 rounded-xl border border-violet-300/25 bg-violet-500/15 px-3 py-3 text-xs font-extrabold text-violet-100 transition hover:bg-violet-500/25"><Plus className="h-4 w-4" /> New chat</button>
+          <button type="button" onClick={startNewChat} disabled={loading || loadingHistory} className="flex w-full items-center justify-center gap-2 rounded-xl border border-violet-300/25 bg-violet-500/15 px-3 py-3 text-xs font-extrabold text-violet-100 transition hover:bg-violet-500/25 disabled:cursor-not-allowed disabled:opacity-50"><Plus className="h-4 w-4" /> New chat</button>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
           <div className="mb-2 flex items-center gap-2 px-2 pt-3 text-[9px] font-black uppercase tracking-[.2em] text-slate-500"><Clock3 className="h-3 w-3" /> Recent conversations</div>
           {threads.map((thread) => (
-            <button key={thread.id} type="button" onClick={() => void loadChat(thread.id)} className={'mb-1 flex w-full items-center gap-2 rounded-xl px-3 py-3 text-left text-xs transition ' + (activeChatId === thread.id ? 'bg-white/12 text-white' : 'text-slate-300 hover:bg-white/7 hover:text-white')}>
+            <button key={thread.id} type="button" disabled={loading || loadingHistory} onClick={() => void loadChat(thread.id)} className={'mb-1 flex w-full items-center gap-2 rounded-xl px-3 py-3 text-left text-xs transition disabled:cursor-not-allowed disabled:opacity-50 ' + (activeChatId === thread.id ? 'bg-white/12 text-white' : 'text-slate-300 hover:bg-white/7 hover:text-white')}>
               <MessageSquare className="h-3.5 w-3.5 shrink-0 text-violet-300" /><span className="min-w-0 flex-1 truncate">{thread.title}</span>
             </button>
           ))}
