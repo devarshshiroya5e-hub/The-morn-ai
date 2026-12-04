@@ -224,7 +224,7 @@ export default function App() {
             setCurrentUser(normalizeUser(savedProfile.data() as User, user.uid));
             setIsLoggedIn(true);
             const signupMarker = window.sessionStorage.getItem('mornai-new-signup');
-            const isFinishingSignup = signupMarker === 'pending' || signupMarker === user.uid;
+          const isFinishingSignup = signupMarker === 'pending' || signupMarker === user.uid;
             setAutoRestoredSession(!isFinishingSignup);
             setSessionRestoreComplete(isFinishingSignup);
 
