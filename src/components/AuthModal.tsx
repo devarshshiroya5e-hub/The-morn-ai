@@ -378,14 +378,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
 
     if (step === 2) {
-      if (role === 'founder') {
-        return min(startup, 2, 'Startup name') || min(industry, 2, 'Industry');
-      }
+      const roleDetails = role === 'founder'
+        ? min(startup, 2, 'Startup name') || min(industry, 2, 'Industry')
+        : min(desiredRole, 3, 'Desired startup role');
 
-      return (
-        min(desiredRole, 3, 'Desired startup role') ||
-        (skills.length < 1 ? 'Add at least one skill so founders can find you.' : '')
-      );
+      return roleDetails ||
+        (skills.length < 1 ? 'Add at least one skill so MornAI can match you accurately.' : '') ||
+        (!experienceLevel ? 'Choose your experience level.' : '') ||
+        (!availability ? 'Choose your weekly availability.' : '');
     }
 
     return '';
@@ -448,6 +448,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       { merge: true },
     );
 
+    if (typeof window !== 'undefined') window.sessionStorage.removeItem('mornai-new-signup');
     onSuccess(profile);
     onClose();
   };
@@ -501,6 +502,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         onSuccess(snap.data() as User);
         onClose();
       } else {
+        window.sessionStorage.setItem('mornai-new-signup', user.uid);
         setGoogleUser(user);
         setName(user.displayName || '');
         setEmail(user.email || '');
@@ -530,10 +532,12 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setError('');
     try {
       const { user } = await createUserWithEmailAndPassword(auth, email, password);
+      window.sessionStorage.setItem('mornai-new-signup', user.uid);
       await updateProfile(user, { displayName: name.trim() });
       setGoogleUser(user);
       setStep(2);
     } catch (e: any) {
+      window.sessionStorage.removeItem('mornai-new-signup');
       setError(formatAuthError(e, 'Unable to create the account.'));
     } finally {
       setLoading(false);
@@ -772,39 +776,44 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                                 <Select p="Current stage (optional)" value={stage} set={setStage} options={['Idea','MVP','Early traction','Growing team']} />
                               </div>
                             ) : (
-                              <>
-                                <div className="mt-6">
-                                  <Text ai={false} p="Desired startup role (e.g. Video Editor, Developer)" v={desiredRole} s={setDesiredRole} min={3} />
-                                </div>
-                                <div className="relative mt-5">
-                                  <Search className="absolute left-4 top-4 h-5 w-5 text-slate-400" />
-                                  <input
-                                    value={query}
-                                    onChange={(e) => setQuery(e.target.value)}
-                                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addSkill(query); } }}
-                                    placeholder="Add your key skills (e.g. React, video editing)"
-                                    className={`mornai-signup-field w-full rounded-2xl py-4 pl-12 pr-4 text-sm text-slate-900 outline-none backdrop-blur-2xl transition-all placeholder:text-slate-400 focus:bg-white/80 ${query ? 'is-typing' : ''}`}
-                                  />
-                                  {query && (
-                                    <div className="absolute z-20 mt-2 w-full overflow-hidden rounded-2xl border border-white/80 bg-white/95 shadow-2xl backdrop-blur-2xl">
-                                      {matches.map((skill) => (
-                                        <button key={skill} type="button" onClick={() => addSkill(skill)} className="block w-full px-4 py-3 text-left text-sm text-slate-700 transition-colors hover:bg-indigo-50">{skill}</button>
-                                      ))}
-                                      {!matches.length && (
-                                        <button type="button" onClick={() => addSkill(query)} className="w-full px-4 py-3 text-left text-sm text-indigo-600">Add “{query}”</button>
-                                      )}
-                                    </div>
-                                  )}
-                                </div>
-                                <div className="mt-4 flex flex-wrap gap-2">
-                                  {skills.map((skill) => (
-                                    <button key={skill} type="button" onClick={() => setSkills((current) => current.filter((item) => item !== skill))} className="rounded-full bg-indigo-50 px-3 py-1.5 text-sm font-semibold text-indigo-700 transition-colors hover:bg-indigo-100">{skill} ×</button>
-                                  ))}
-                                </div>
-                              </>
+                              <div className="mt-6">
+                                <Text ai={false} p="Desired startup role (e.g. Video Editor, Developer)" v={desiredRole} s={setDesiredRole} min={3} />
+                              </div>
                             )}
 
-                            <p className="mt-4 text-xs leading-5 text-slate-400">You can add your experience, availability, goals and a detailed introduction from your profile after signing up.</p>
+                            <div className="relative mt-5">
+                              <label className="mb-2 block text-xs font-bold text-slate-500">Your key skills (select at least one)</label>
+                              <Search className="absolute left-4 top-[3.1rem] h-5 w-5 text-slate-400" />
+                              <input
+                                value={query}
+                                onChange={(e) => setQuery(e.target.value)}
+                                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addSkill(query); } }}
+                                placeholder="Search or add a skill (e.g. React, video editing)"
+                                className={`mornai-signup-field w-full rounded-2xl py-4 pl-12 pr-4 text-sm text-slate-900 outline-none backdrop-blur-2xl transition-all placeholder:text-slate-400 focus:bg-white/80 ${query ? 'is-typing' : ''}`}
+                              />
+                              {query && (
+                                <div className="absolute z-20 mt-2 w-full overflow-hidden rounded-2xl border border-white/80 bg-white/95 shadow-2xl backdrop-blur-2xl">
+                                  {matches.map((skill) => (
+                                    <button key={skill} type="button" onClick={() => addSkill(skill)} className="block w-full px-4 py-3 text-left text-sm text-slate-700 transition-colors hover:bg-indigo-50">{skill}</button>
+                                  ))}
+                                  {!matches.length && (
+                                    <button type="button" onClick={() => addSkill(query)} className="w-full px-4 py-3 text-left text-sm text-indigo-600">Add “{query}”</button>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                              {skills.map((skill) => (
+                                <button key={skill} type="button" onClick={() => setSkills((current) => current.filter((item) => item !== skill))} className="rounded-full bg-indigo-50 px-3 py-1.5 text-sm font-semibold text-indigo-700 transition-colors hover:bg-indigo-100">{skill} ×</button>
+                              ))}
+                            </div>
+
+                            <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                              <Select p="Relevant experience" value={experienceLevel} set={setExperienceLevel} options={['New to this','Less than 1 year','1–3 years','3–5 years','5+ years']} />
+                              <Select p="How many hours can you work each week?" value={availability} set={setAvailability} options={['Under 5 hours','5–10 hours','10–20 hours','20–30 hours','30+ hours','Flexible']} />
+                            </div>
+
+                            <p className="mt-4 text-xs leading-5 text-slate-400">You can add your full story, goals and more profile details after signing up.</p>
                             <Error text={error} />
                             <Next back={() => setStep(1)} next={done} label="Create my profile" loading={loading} />
                           </>
