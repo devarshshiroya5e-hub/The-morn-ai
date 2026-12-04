@@ -448,7 +448,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       { merge: true },
     );
 
-    if (typeof window !== 'undefined') window.sessionStorage.removeItem('mornai-new-signup');
     onSuccess(profile);
     onClose();
   };
