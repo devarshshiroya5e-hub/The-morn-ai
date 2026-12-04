@@ -529,6 +529,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
     setLoading(true);
     setError('');
+    window.sessionStorage.setItem('mornai-new-signup', 'pending');
     try {
       const { user } = await createUserWithEmailAndPassword(auth, email, password);
       window.sessionStorage.setItem('mornai-new-signup', user.uid);
