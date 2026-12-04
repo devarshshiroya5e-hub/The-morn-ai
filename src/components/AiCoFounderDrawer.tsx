@@ -1,14 +1,11 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { postMornAI } from '../lib/mornaiAi';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { collection, doc, getDocs, limit, orderBy, query, setDoc } from 'firebase/firestore';
 import { Startup, User } from '../types';
+import { db } from '../lib/firebase';
+import { postMornAI } from '../lib/mornaiAi';
 import {
-  X,
-  Send,
-  BrainCircuit,
-  Bot,
-  User as UserIcon,
-  RefreshCw,
+  ArrowUp, Bot, BrainCircuit, Clock3, Menu, MessageSquare, Plus, Sparkles, UserRound, X,
 } from 'lucide-react';
 
 interface AiCoFounderDrawerProps {
@@ -24,154 +21,32 @@ interface ChatMessage {
   id: string;
   sender: 'user' | 'ai';
   text: string;
-  timestamp: string;
-  suggestions?: string[];
-  animate?: boolean;
+  createdAt: number;
 }
 
-/** Render inline **bold** highlights inside a line of AI text. */
-const renderInline = (text: string, keyPrefix: string) => {
-  const parts = String(text || '').split(/(\*\*[^*]+\*\*)/g);
-  return parts.map((part, index) => {
-    const bold = part.match(/^\*\*([^*]+)\*\*$/);
-    if (bold) {
-      return (
-        <mark
-          key={`${keyPrefix}-b-${index}`}
-          className="rounded-md bg-amber-100/90 px-1 py-0.5 font-extrabold text-amber-950 shadow-[inset_0_0_0_1px_rgba(245,158,11,.25)]"
-        >
-          {bold[1]}
-        </mark>
-      );
-    }
-    return <React.Fragment key={`${keyPrefix}-t-${index}`}>{part}</React.Fragment>;
-  });
+interface ChatThread {
+  id: string;
+  title: string;
+  updatedAt: number;
+  startupId?: string;
+}
+
+const suggestions = {
+  founder: [
+    'Review my startup strategy and identify the biggest risk.',
+    'Create a practical 7-day execution plan.',
+    'Which role should I hire next, and why?',
+    'Challenge my business model and assumptions.',
+  ],
+  contributor: [
+    'Help me position my skills for startup roles.',
+    'Write a strong introduction to a startup founder.',
+    'Build a 30-day plan to get my next opportunity.',
+    'How can I demonstrate my experience with proof?',
+  ],
 };
 
-const renderAiText = (text: string) => {
-  const lines = String(text || '').split(/\r?\n/);
-  return (
-    <div className="space-y-2">
-      {lines.map((line, index) => {
-        const trimmed = line.trim();
-        if (!trimmed) return <div key={`spacer-${index}`} className="h-1" />;
-
-        if (/^#{1,3}\s+/.test(trimmed)) {
-          return (
-            <div key={`heading-${index}`} className="pt-1 text-[13px] font-extrabold text-slate-950">
-              {renderInline(trimmed.replace(/^#{1,3}\s+/, ''), `h${index}`)}
-            </div>
-          );
-        }
-
-        const bullet = trimmed.match(/^[-•*]\s+(.*)$/);
-        if (bullet) {
-          return (
-            <div key={`bullet-${index}`} className="flex items-start gap-2 text-[13px] leading-6 text-slate-700">
-              <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-indigo-500" />
-              <span>{renderInline(bullet[1], `bu${index}`)}</span>
-            </div>
-          );
-        }
-
-        const numbered = trimmed.match(/^\d+[.)]\s+(.*)$/);
-        if (numbered) {
-          return (
-            <div key={`number-${index}`} className="flex items-start gap-2.5 text-[13px] leading-6 text-slate-700">
-              <span className="grid h-5 min-w-5 place-items-center rounded-full bg-indigo-50 px-1 text-[10px] font-extrabold text-indigo-600">
-                {trimmed.match(/^\d+/)?.[0]}
-              </span>
-              <span>{renderInline(numbered[1], `n${index}`)}</span>
-            </div>
-          );
-        }
-
-        return (
-          <p key={`text-${index}`} className="text-[13px] leading-6 text-slate-700">
-            {renderInline(trimmed, `p${index}`)}
-          </p>
-        );
-      })}
-    </div>
-  );
-};
-
-/** Types out AI text; scrolls the chat so this message stays at the top of the viewport. */
-const TypedAiBubble: React.FC<{
-  fullText: string;
-  animate: boolean;
-  suggestions?: string[];
-  onSendSuggestion: (text: string) => void;
-  scrollParent: HTMLDivElement | null;
-}> = ({ fullText, animate, suggestions, onSendSuggestion, scrollParent }) => {
-  const rootRef = useRef<HTMLDivElement>(null);
-  const [displayed, setDisplayed] = useState(animate ? '' : fullText);
-  const [done, setDone] = useState(!animate);
-
-  useEffect(() => {
-    if (!animate) {
-      setDisplayed(fullText);
-      setDone(true);
-      return;
-    }
-
-    setDisplayed('');
-    setDone(false);
-    let index = 0;
-    // Keep the type-on effect subtle; the previous 180-step animation added
-    // several seconds after the model had already completed its response.
-    const step = Math.max(4, Math.ceil(fullText.length / 80));
-    const id = window.setInterval(() => {
-      index = Math.min(fullText.length, index + step);
-      setDisplayed(fullText.slice(0, index));
-      if (index >= fullText.length) {
-        window.clearInterval(id);
-        setDone(true);
-      }
-    }, 8);
-
-    return () => window.clearInterval(id);
-  }, [fullText, animate]);
-
-  // Keep the start of this AI reply pinned near the top of the chat viewport.
-  useEffect(() => {
-    const node = rootRef.current;
-    const parent = scrollParent;
-    if (!node || !parent) return;
-
-    const top = node.offsetTop - 12;
-    parent.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
-  }, [displayed, scrollParent, fullText]);
-
-  return (
-    <div ref={rootRef} className="w-[min(100%,520px)]">
-      <div className="rounded-2xl rounded-bl-none border border-slate-200 bg-white p-3.5 text-xs leading-relaxed text-slate-800 shadow-xs">
-        {renderAiText(displayed)}
-        {!done && (
-          <span className="ml-0.5 inline-block h-3.5 w-0.5 animate-pulse bg-indigo-500 align-middle" />
-        )}
-
-        {done && suggestions && suggestions.length > 0 && (
-          <div className="mt-3 space-y-1.5 border-t border-slate-100 pt-2.5">
-            <span className="block text-[10px] font-bold uppercase tracking-wider text-indigo-600">
-              Recommended Strategic Inquiries:
-            </span>
-            {suggestions.map((sug, idx) => (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => onSendSuggestion(sug)}
-                className="block w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-left text-[11px] font-medium text-slate-700 transition-colors hover:bg-indigo-50 hover:text-indigo-700"
-              >
-                ⚡ {sug}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-};
+const shortTitle = (value: string) => value.trim().replace(/\s+/g, ' ').slice(0, 48) || 'New conversation';
 
 export const AiCoFounderDrawer: React.FC<AiCoFounderDrawerProps> = ({
   isOpen,
@@ -181,286 +56,244 @@ export const AiCoFounderDrawer: React.FC<AiCoFounderDrawerProps> = ({
   allStartups,
   onSelectStartup,
 }) => {
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: 'm-welcome',
-      sender: 'ai',
-      text: currentUser.role === 'employee'
-        ? `Hi ${currentUser.name} 👋 I'm your **MornAI Career & Startup Coach**.\n\nAsk me how to get a job, pitch yourself, pick a role, price your work, or improve your profile.`
-        : `Hello ${currentUser.name}! 🚀 I'm your **AI Co-Founder** for **${activeStartup?.name || 'your startup'}**.\n\nI can help with roadmap, hiring, roles, product strategy, and the next sprint.`,
-      timestamp: 'Just now',
-      animate: false,
-      suggestions: currentUser.role === 'employee'
-        ? [
-            'How can I get a job through MornAI?',
-            'How should I pitch myself to a founder?',
-            'Which role fits my skills best?',
-            'What should I charge for my work?',
-          ]
-        : [
-            'Analyze bottlenecks in our current sprint',
-            'Suggest the next role we should hire',
-            'Review our investor readiness',
-            'How should we structure a partnership for a new role?',
-          ],
-    },
-  ]);
+  const [threads, setThreads] = useState<ChatThread[]>([]);
+  const [activeChatId, setActiveChatId] = useState<string | null>(null);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [input, setInput] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [loadingHistory, setLoadingHistory] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const isFounder = currentUser.role === 'founder';
+  const chatCollection = useMemo(() => collection(db, 'users', currentUser.id, 'aiChats'), [currentUser.id]);
 
-  const [inputText, setInputText] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
-  const chatScrollRef = useRef<HTMLDivElement>(null);
-  const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
+  const loadChat = useCallback(async (chatId: string) => {
+    setLoadingHistory(true);
+    setActiveChatId(chatId);
+    setSaveError('');
+    try {
+      const messageQuery = query(
+        collection(db, 'users', currentUser.id, 'aiChats', chatId, 'messages'),
+        orderBy('createdAt', 'desc'),
+        limit(100),
+      );
+      const result = await getDocs(messageQuery);
+      setMessages(result.docs.reverse().map((item) => ({ id: item.id, ...(item.data() as Omit<ChatMessage, 'id'>) })));
+    } catch (error) {
+      console.error('Unable to load MornAI chat history:', error);
+      setMessages([]);
+      setSaveError('Chat history could not be loaded. Check your Firestore rules and connection.');
+    } finally {
+      setLoadingHistory(false);
+      setSidebarOpen(false);
+    }
+  }, [currentUser.id]);
 
-  const setChatScrollNode = useCallback((node: HTMLDivElement | null) => {
-    chatScrollRef.current = node;
-    setScrollEl(node);
-  }, []);
+  const loadThreads = useCallback(async () => {
+    setLoadingHistory(true);
+    try {
+      const result = await getDocs(query(chatCollection, orderBy('updatedAt', 'desc'), limit(40)));
+      const saved = result.docs.map((item) => ({ id: item.id, ...(item.data() as Omit<ChatThread, 'id'>) }));
+      setThreads(saved);
+      if (saved[0]) {
+        await loadChat(saved[0].id);
+      } else {
+        setActiveChatId(null);
+        setMessages([]);
+        setLoadingHistory(false);
+      }
+    } catch (error) {
+      console.error('Unable to load MornAI conversations:', error);
+      setThreads([]);
+      setMessages([]);
+      setSaveError('Your saved conversations are temporarily unavailable.');
+      setLoadingHistory(false);
+    }
+  }, [chatCollection, loadChat]);
 
-  if (!isOpen) return null;
+  useEffect(() => {
+    if (isOpen) void loadThreads();
+  }, [isOpen, loadThreads]);
 
-  const handleSendMessage = async (queryText?: string) => {
-    const textToSend = (queryText || inputText).trim();
-    if (!textToSend || isLoading) return;
+  useEffect(() => {
+    const parent = scrollRef.current;
+    if (parent) parent.scrollTo({ top: parent.scrollHeight, behavior: 'smooth' });
+  }, [messages, loading]);
 
-    const userMsg: ChatMessage = {
-      id: `user-${Date.now()}`,
+  const startNewChat = () => {
+    setActiveChatId(null);
+    setMessages([]);
+    setInput('');
+    setSaveError('');
+    setSidebarOpen(false);
+    window.setTimeout(() => inputRef.current?.focus(), 0);
+  };
+
+  const sendMessage = async (text?: string) => {
+    const prompt = (text || input).trim();
+    if (!prompt || loading) return;
+
+    setLoading(true);
+    setSaveError('');
+    setInput('');
+
+    const chatId = activeChatId || doc(chatCollection).id;
+    const timestamp = Date.now();
+    const userMessage: ChatMessage = {
+      id: doc(collection(db, 'users', currentUser.id, 'aiChats', chatId, 'messages')).id,
       sender: 'user',
-      text: textToSend,
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      text: prompt,
+      createdAt: timestamp,
     };
-
-    setMessages((prev) => [...prev, userMsg]);
-    setInputText('');
-    setIsLoading(true);
-
-    // After the user message mounts, keep the upcoming AI reply area in view.
-    requestAnimationFrame(() => {
-      const parent = chatScrollRef.current;
-      if (parent) parent.scrollTo({ top: parent.scrollHeight, behavior: 'smooth' });
-    });
+    const history = [...messages, userMessage];
+    setActiveChatId(chatId);
+    setMessages(history);
 
     try {
-      const data = await postMornAI<{ reply?: string }>('co-founder-chat', {
-        startup: currentUser.role === 'founder' ? activeStartup : null,
-        message: textToSend,
-        userPrompt: textToSend,
+      const chatRef = doc(db, 'users', currentUser.id, 'aiChats', chatId);
+      const messageRef = doc(db, 'users', currentUser.id, 'aiChats', chatId, 'messages', userMessage.id);
+      const existingTitle = threads.find((thread) => thread.id === chatId)?.title;
+      await Promise.all([
+        setDoc(chatRef, {
+          title: existingTitle || shortTitle(prompt),
+          ownerId: currentUser.id,
+          role: currentUser.role,
+          startupId: isFounder ? activeStartup?.id || null : null,
+          updatedAt: timestamp,
+          createdAt: threads.find((thread) => thread.id === chatId)?.updatedAt || timestamp,
+        }, { merge: true }),
+        setDoc(messageRef, userMessage),
+      ]);
+      setThreads((previous) => [
+        { id: chatId, title: existingTitle || shortTitle(prompt), updatedAt: timestamp, startupId: isFounder ? activeStartup?.id : undefined },
+        ...previous.filter((thread) => thread.id !== chatId),
+      ]);
+    } catch (error) {
+      console.error('Unable to save MornAI user message:', error);
+      setSaveError('This reply may not be saved. Check your connection and Firestore rules.');
+    }
+
+    let reply: string;
+    try {
+      const result = await postMornAI<{ reply?: string }>('co-founder-chat', {
+        startup: isFounder ? activeStartup : null,
+        message: prompt,
+        userPrompt: prompt,
         userRole: currentUser.role,
         userProfile: currentUser,
-        chatHistory: messages.slice(-8),
+        chatHistory: history.slice(-10).map(({ sender, text: messageText }) => ({ sender, text: messageText })),
       });
+      reply = result.reply || 'Let us turn this into one clear, measurable next step.';
+    } catch (error) {
+      console.warn('MornAI chat request failed:', error);
+      reply = isFounder
+        ? 'I could not reach the AI service just now. Keep the decision narrow: identify the biggest constraint, validate it with evidence, and define one action you can complete today.'
+        : 'I could not reach the AI service just now. Focus on one target role, one relevant skill proof, and one thoughtful founder conversation. Please try again shortly.';
+    }
 
-      const aiReply: ChatMessage = {
-        id: `ai-${Date.now()}`,
-        sender: 'ai',
-        text: data.reply || "Let's keep laser-focused on the **highest-impact** next step for your sprint. 🎯",
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        animate: true,
-        suggestions: currentUser.role === 'employee'
-          ? [
-              'How can I get a job through MornAI?',
-              'How should I pitch myself to a founder?',
-              'Which role fits my skills best?',
-              'Help me improve my profile.',
-            ]
-          : [
-              'Generate next sprint task delegation',
-              'Create a high-converting role post',
-              'Review the latest historical pivot impact',
-            ],
-      };
-
-      setMessages((prev) => [...prev, aiReply]);
-    } catch (err) {
-      console.warn('Co-Founder Chat network issue, using smart strategist reply:', err);
-      const startupName = activeStartup?.name || 'your startup';
-      const fallbackText = currentUser.role === 'employee'
-        ? `Regarding "${textToSend}": To maximize your impact, focus on 1 clear outcome, 2 verifiable proofs of your skill, and initiate direct conversations with active founders hiring this week.`
-        : `Regarding "${textToSend}" for **${startupName}**: Focus strictly on the single highest-leverage lever right now. Validate with your target customer first, break down the milestone into 3 actions, and maintain execution momentum.`;
-
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `ai-${Date.now()}`,
-          sender: 'ai',
-          text: fallbackText,
-          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          animate: true,
-          suggestions: currentUser.role === 'employee'
-            ? [
-                'How should I pitch myself to a founder?',
-                'Which role fits my skills best?',
-                'Help me improve my profile.',
-              ]
-            : [
-                'Generate next sprint task delegation',
-                'Create a high-converting role post',
-                'Review the latest historical pivot impact',
-              ],
-        },
+    const aiMessage: ChatMessage = {
+      id: doc(collection(db, 'users', currentUser.id, 'aiChats', chatId, 'messages')).id,
+      sender: 'ai',
+      text: reply,
+      createdAt: Date.now(),
+    };
+    setMessages((previous) => [...previous, aiMessage]);
+    try {
+      await Promise.all([
+        setDoc(doc(db, 'users', currentUser.id, 'aiChats', chatId, 'messages', aiMessage.id), aiMessage),
+        setDoc(doc(db, 'users', currentUser.id, 'aiChats', chatId), { updatedAt: aiMessage.createdAt }, { merge: true }),
       ]);
+      setThreads((previous) => previous.map((thread) => thread.id === chatId ? { ...thread, updatedAt: aiMessage.createdAt } : thread).sort((a, b) => b.updatedAt - a.updatedAt));
+    } catch (error) {
+      console.error('Unable to save MornAI reply:', error);
+      setSaveError('The AI replied, but saving this reply failed. Refresh after checking your connection.');
     } finally {
-      setIsLoading(false);
+      setLoading(false);
     }
   };
 
+  if (!isOpen || typeof document === 'undefined') return null;
+
   return createPortal(
-    <div className="mornai-ai-drawer fixed right-0 top-0 z-[110] flex h-[100dvh] min-h-0 w-full max-w-[560px] flex-col overflow-hidden rounded-l-[28px] border-y-0 border-r-0 border-l border-white/80 bg-white/92 shadow-[-24px_0_90px_rgba(15,23,42,.16)] backdrop-blur-2xl animate-in slide-in-from-right-8 fade-in duration-300">
-      <div className="pointer-events-none absolute -right-16 -top-16 h-52 w-52 rounded-full bg-violet-300/25 blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-24 -left-20 h-56 w-56 rounded-full bg-sky-300/25 blur-3xl" />
-
-      <div className="flex flex-shrink-0 items-center justify-between border-b border-indigo-900/50 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 px-5 py-5 text-white sm:px-6 sm:py-6">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-indigo-400/30 bg-indigo-600/90 text-white shadow-sm">
-            <BrainCircuit className="h-5 w-5 text-indigo-200" />
+    <div className="mornai-ai-workspace fixed inset-0 z-[110] flex h-[100dvh] min-h-0 overflow-hidden bg-[#faf9ff] text-slate-900">
+      {sidebarOpen && <button type="button" aria-label="Close conversation list" onClick={() => setSidebarOpen(false)} className="fixed inset-0 z-20 bg-slate-950/35 md:hidden" />}
+      <aside className={(sidebarOpen ? 'translate-x-0' : '-translate-x-full') + ' absolute inset-y-0 left-0 z-30 flex w-[min(86vw,290px)] shrink-0 flex-col border-r border-white/10 bg-[#17132b] text-white transition-transform duration-200 md:relative md:translate-x-0 md:w-[270px]'}>
+        <div className="flex h-[68px] shrink-0 items-center justify-between border-b border-white/10 px-5">
+          <div className="flex items-center gap-2.5">
+            <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-violet-500 to-indigo-600 shadow-lg shadow-violet-950/40"><BrainCircuit className="h-5 w-5" /></span>
+            <div><b className="block text-sm tracking-wide">MornAI</b><span className="text-[9px] font-bold uppercase tracking-[.18em] text-violet-300">AI workspace</span></div>
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h3 className="font-['Outfit'] text-sm font-bold sm:text-base">
-                {currentUser.role === 'employee' ? 'AI Career & Startup Coach' : 'AI Co-Founder & Strategist'}
-              </h3>
-              <span className="rounded border border-emerald-500/30 bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
-                {currentUser.role === 'employee' ? 'Career Mode' : 'Active Memory'}
-              </span>
-            </div>
-            <p className="text-[11px] text-slate-300">
-              {currentUser.role === 'employee'
-                ? 'Jobs • pitching • pricing • role fit • profile help'
-                : 'Grounded in ' + (activeStartup?.historyLogs?.length || 0) + ' historical logs & roadmap'}
-            </p>
+          <button type="button" onClick={onClose} aria-label="Close MornAI" className="grid h-8 w-8 place-items-center rounded-lg text-slate-400 hover:bg-white/10 hover:text-white md:hidden"><X className="h-4 w-4" /></button>
+        </div>
+        <div className="p-3">
+          <button type="button" onClick={startNewChat} disabled={loading || loadingHistory} className="flex w-full items-center justify-center gap-2 rounded-xl border border-violet-300/25 bg-violet-500/15 px-3 py-3 text-xs font-extrabold text-violet-100 transition hover:bg-violet-500/25 disabled:cursor-not-allowed disabled:opacity-50"><Plus className="h-4 w-4" /> New chat</button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
+          <div className="mb-2 flex items-center gap-2 px-2 pt-3 text-[9px] font-black uppercase tracking-[.2em] text-slate-500"><Clock3 className="h-3 w-3" /> Recent conversations</div>
+          {threads.map((thread) => (
+            <button key={thread.id} type="button" disabled={loading || loadingHistory} onClick={() => void loadChat(thread.id)} className={'mb-1 flex w-full items-center gap-2 rounded-xl px-3 py-3 text-left text-xs transition disabled:cursor-not-allowed disabled:opacity-50 ' + (activeChatId === thread.id ? 'bg-white/12 text-white' : 'text-slate-300 hover:bg-white/7 hover:text-white')}>
+              <MessageSquare className="h-3.5 w-3.5 shrink-0 text-violet-300" /><span className="min-w-0 flex-1 truncate">{thread.title}</span>
+            </button>
+          ))}
+          {!loadingHistory && threads.length === 0 && <p className="px-3 py-3 text-[11px] leading-5 text-slate-500">Your conversations will appear here and stay private to your account.</p>}
+        </div>
+        <div className="border-t border-white/10 p-4">
+          <div className="flex items-center gap-2.5 rounded-xl bg-white/5 p-3">
+            <span className="grid h-8 w-8 place-items-center rounded-full bg-violet-500/20 text-xs font-black text-violet-200">{(currentUser.name || 'M').slice(0, 1).toUpperCase()}</span>
+            <div className="min-w-0"><b className="block truncate text-[11px]">{currentUser.name}</b><span className="text-[9px] uppercase tracking-wider text-slate-500">{isFounder ? 'Founder' : 'Contributor'}</span></div>
           </div>
         </div>
+      </aside>
 
-        <button
-          type="button"
-          onClick={onClose}
-          className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-white/10 hover:text-white"
-        >
-          <X className="h-5 w-5" />
-        </button>
-      </div>
+      <main className="flex min-w-0 flex-1 flex-col">
+        <header className="flex h-[68px] shrink-0 items-center justify-between gap-3 border-b border-violet-100/80 bg-white/75 px-3 backdrop-blur-xl sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <button type="button" onClick={() => setSidebarOpen(true)} aria-label="Open conversation list" className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-slate-200 bg-white text-slate-600 hover:border-violet-200 hover:text-violet-700 md:hidden"><Menu className="h-4 w-4" /></button>
+            <div className="min-w-0"><p className="truncate text-[9px] font-black uppercase tracking-[.2em] text-violet-600">MornAI intelligence</p><h1 className="truncate text-sm font-extrabold text-slate-900 sm:text-base">{isFounder ? 'AI Co-Founder' : 'AI Career Coach'}</h1></div>
+          </div>
+          <div className="flex items-center gap-2">
+            {isFounder && allStartups.length > 0 && <select aria-label="Choose startup context" value={activeStartup?.id || ''} onChange={(event) => { const startup = allStartups.find((item) => item.id === event.target.value); if (startup) onSelectStartup(startup); }} className="max-w-[145px] rounded-xl border border-violet-100 bg-white px-2.5 py-2 text-[10px] font-bold text-slate-700 outline-none focus:border-violet-300 sm:max-w-[220px] sm:px-3 sm:text-xs">{allStartups.map((startup) => <option key={startup.id} value={startup.id}>{startup.name}</option>)}</select>}
+            <button type="button" onClick={onClose} aria-label="Close MornAI" className="hidden h-9 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-600 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 md:inline-flex"><X className="h-3.5 w-3.5" /> Close</button>
+          </div>
+        </header>
 
-      {currentUser.role === 'founder' && activeStartup && allStartups.length > 0 && (
-        <div className="flex flex-shrink-0 items-center justify-between border-b border-indigo-100 bg-indigo-50/60 px-5 py-3 text-xs">
-          <span className="font-medium text-slate-500">Advising Startup:</span>
-          <select
-            value={activeStartup.id}
-            onChange={(e) => {
-              const found = allStartups.find((s) => s.id === e.target.value);
-              if (found) onSelectStartup(found);
-            }}
-            className="rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-xs font-bold text-indigo-900 focus:outline-none"
-          >
-            {allStartups.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name} ({s.stage})
-              </option>
+        <section ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-7 sm:px-8 sm:py-10">
+          <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+            {loadingHistory ? <div className="py-16 text-center text-xs font-semibold text-slate-400">Loading your private conversations…</div> : null}
+            {!loadingHistory && messages.length === 0 && (
+              <div className="mx-auto flex w-full max-w-2xl flex-col items-center py-10 text-center sm:py-16">
+                <div className="grid h-14 w-14 place-items-center rounded-[20px] bg-gradient-to-br from-violet-600 to-indigo-600 text-white shadow-xl shadow-violet-200"><Sparkles className="h-7 w-7" /></div>
+                <h2 className="mt-6 text-2xl font-black tracking-tight text-slate-950 sm:text-3xl">{isFounder ? 'What are we building today?' : 'What would you like to work on?'}</h2>
+                <p className="mt-3 max-w-lg text-xs leading-6 text-slate-500 sm:text-sm">{isFounder ? 'Think through strategy, hiring, product decisions and execution. MornAI uses your startup context to make the conversation more relevant.' : 'Plan your next career move, strengthen your pitch, and find a practical path into a startup team.'}</p>
+                <div className="mt-8 grid w-full gap-2 sm:grid-cols-2">
+                  {(isFounder ? suggestions.founder : suggestions.contributor).map((item) => <button type="button" key={item} onClick={() => void sendMessage(item)} className="rounded-2xl border border-violet-100 bg-white/85 p-4 text-left text-[11px] font-semibold leading-5 text-slate-600 shadow-sm transition hover:-translate-y-0.5 hover:border-violet-300 hover:text-violet-700 hover:shadow-md">{item}</button>)}
+                </div>
+              </div>
+            )}
+            {messages.map((message) => (
+              <article key={message.id} className={'flex items-start gap-3 ' + (message.sender === 'user' ? 'justify-end' : 'justify-start')}>
+                {message.sender === 'ai' && <span className="mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-violet-600 to-indigo-600 text-white shadow-md shadow-violet-200"><Bot className="h-4 w-4" /></span>}
+                <div className={(message.sender === 'user' ? 'max-w-[88%] rounded-[22px] rounded-br-md bg-gradient-to-br from-violet-600 to-indigo-600 text-white shadow-lg shadow-violet-200/50' : 'max-w-[92%] rounded-[22px] rounded-bl-md border border-violet-100 bg-white text-slate-800 shadow-sm') + ' px-4 py-3.5 sm:px-5 sm:py-4'}>
+                  <div className="whitespace-pre-wrap break-words text-[13px] leading-7 sm:text-sm">{message.text}</div>
+                </div>
+                {message.sender === 'user' && <span className="mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-xl border border-violet-100 bg-white text-violet-600"><UserRound className="h-4 w-4" /></span>}
+              </article>
             ))}
-          </select>
-        </div>
-      )}
-
-      <div
-        ref={setChatScrollNode}
-        className="mornai-ai-chat min-h-0 flex-1 touch-pan-y space-y-5 overflow-y-auto overscroll-contain bg-slate-50/55 px-5 py-6 sm:px-6 sm:py-7"
-      >
-        {messages.map((msg) => (
-          <div
-            key={msg.id}
-            className={`flex flex-col ${msg.sender === 'user' ? 'items-end' : 'items-start'}`}
-          >
-            <div
-              className={`flex w-full items-start gap-2 ${
-                msg.sender === 'user' ? 'justify-end' : 'justify-start'
-              }`}
-            >
-              {msg.sender === 'ai' && (
-                <div className="mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-xs text-white">
-                  <Bot className="h-4 w-4" />
-                </div>
-              )}
-
-              {msg.sender === 'user' ? (
-                <div className="max-w-[78%] rounded-2xl rounded-br-none bg-indigo-600 p-3.5 text-xs leading-relaxed text-white shadow-xs">
-                  <div className="whitespace-pre-line text-[13px] leading-6">{msg.text}</div>
-                </div>
-              ) : (
-                <TypedAiBubble
-                  fullText={msg.text}
-                  animate={Boolean(msg.animate)}
-                  suggestions={msg.suggestions}
-                  onSendSuggestion={handleSendMessage}
-                  scrollParent={scrollEl}
-                />
-              )}
-
-              {msg.sender === 'user' && (
-                <div className="mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-slate-700 text-xs text-white">
-                  <UserIcon className="h-4 w-4" />
-                </div>
-              )}
-            </div>
-
-            <span className={`mt-1 px-9 text-[10px] text-slate-400 ${msg.sender === 'user' ? 'text-right' : ''}`}>
-              {msg.timestamp}
-            </span>
+            {loading && <div className="flex items-center gap-3 text-xs text-slate-500"><span className="grid h-8 w-8 place-items-center rounded-xl bg-violet-100 text-violet-700"><Bot className="h-4 w-4" /></span><span className="animate-pulse">MornAI is thinking…</span></div>}
+            {saveError && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-800">{saveError}</p>}
           </div>
-        ))}
+        </section>
 
-        {isLoading && (
-          <div className="flex items-start gap-2">
-            <div className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-xs text-white">
-              <Bot className="h-4 w-4" />
-            </div>
-            <div className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white p-3 text-xs text-slate-500">
-              <RefreshCw className="h-3.5 w-3.5 animate-spin text-indigo-600" />
-              <span>Thinking… crafting your strategy ✨</span>
-            </div>
-          </div>
-        )}
-
-        <div aria-hidden="true" className="h-px" />
-      </div>
-
-      <div className="shrink-0 border-t border-slate-200 bg-white/95 px-5 py-4 sm:px-6 sm:py-5">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void handleSendMessage();
-          }}
-          className="flex items-end gap-3"
-        >
-          <textarea
-            id="ai-co-founder-chat-input"
-            rows={4}
-            placeholder={
-              currentUser.role === 'employee'
-                ? 'Ask about jobs, pitching, role fit, pricing or your profile...'
-                : 'Ask anything about roadmap, hiring, roles, product strategy or sprint delegation...'
-            }
-            value={inputText}
-            onChange={(e) => setInputText(e.target.value)}
-            disabled={isLoading}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                void handleSendMessage();
-              }
-            }}
-            className="min-h-[112px] max-h-44 flex-1 resize-none rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3.5 text-sm leading-6 text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-indigo-300 focus:bg-white focus:ring-4 focus:ring-indigo-50 disabled:opacity-60"
-          />
-          <button
-            type="submit"
-            disabled={isLoading || !inputText.trim()}
-            id="send-ai-chat-btn"
-            className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-indigo-600 text-white shadow-lg shadow-indigo-200 transition-all hover:-translate-y-0.5 hover:bg-indigo-700 disabled:translate-y-0 disabled:opacity-40"
-          >
-            <Send className="h-4 w-4" />
-          </button>
-        </form>
-        <p className="mt-2 text-center text-[10px] text-slate-400">
-          Enter to send • Shift+Enter for a new line • Powered by MornAI AI
-        </p>
-      </div>
+        <footer className="shrink-0 border-t border-violet-100 bg-white/85 px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 backdrop-blur-xl sm:px-8 sm:pt-5">
+          <form onSubmit={(event) => { event.preventDefault(); void sendMessage(); }} className="mx-auto flex w-full max-w-3xl items-end gap-2 rounded-[24px] border border-violet-200 bg-white p-2 shadow-[0_12px_40px_rgba(91,33,182,.09)] focus-within:border-violet-400 focus-within:shadow-[0_12px_45px_rgba(124,58,237,.14)]">
+            <textarea ref={inputRef} value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} rows={1} disabled={loading || loadingHistory} placeholder={isFounder ? 'Message MornAI about your startup…' : 'Message MornAI about your career…'} className="max-h-36 min-h-11 min-w-0 flex-1 resize-y bg-transparent px-3 py-3 text-sm leading-6 text-slate-800 outline-none placeholder:text-slate-400 disabled:opacity-50" />
+            <button type="submit" disabled={loading || loadingHistory || !input.trim()} aria-label="Send message" className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-violet-600 to-indigo-600 text-white shadow-lg shadow-violet-200 transition hover:-translate-y-0.5 hover:shadow-xl disabled:cursor-not-allowed disabled:opacity-40"><ArrowUp className="h-5 w-5" /></button>
+          </form>
+          <p className="mx-auto mt-2 max-w-3xl text-center text-[9px] text-slate-400">MornAI can make mistakes. Verify important decisions. Enter to send · Shift + Enter for a new line</p>
+        </footer>
+      </main>
     </div>,
     document.body,
   );

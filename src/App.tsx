@@ -223,17 +223,22 @@ export default function App() {
           if (savedProfile.exists()) {
             setCurrentUser(normalizeUser(savedProfile.data() as User, user.uid));
             setIsLoggedIn(true);
-            setAutoRestoredSession(true);
-            setSessionRestoreComplete(false);
+            const signupMarker = window.sessionStorage.getItem('mornai-new-signup');
+          const isFinishingSignup = signupMarker === 'pending' || signupMarker === user.uid;
+            setAutoRestoredSession(!isFinishingSignup);
+            setSessionRestoreComplete(isFinishingSignup);
 
-            // Keep the public landing page visible for 1 second so a
-            // returning user sees the platform before entering automatically.
-            window.setTimeout(() => {
-              if (!cancelled) {
-                setIsAuthModalOpen(false);
-                setSessionRestoreComplete(true);
-              }
-            }, 1000);
+            if (isFinishingSignup) {
+              setIsAuthModalOpen(false);
+            } else {
+              // Returning users briefly see the landing page before automatic entry.
+              window.setTimeout(() => {
+                if (!cancelled) {
+                  setIsAuthModalOpen(false);
+                  setSessionRestoreComplete(true);
+                }
+              }, 1000);
+            }
           } else {
             // A Firebase credential is not a completed MornAI account until
             // onboarding has created its profile document.
@@ -251,15 +256,19 @@ export default function App() {
           console.error('Failed to restore MornAI profile:', error);
           setCurrentUser(buildFallbackUser(user));
           setIsLoggedIn(true);
-          setAutoRestoredSession(true);
-          setSessionRestoreComplete(false);
+          const signupMarker = window.sessionStorage.getItem('mornai-new-signup');
+            const isFinishingSignup = signupMarker === 'pending' || signupMarker === user.uid;
+          setAutoRestoredSession(!isFinishingSignup);
+          setSessionRestoreComplete(isFinishingSignup);
 
-          window.setTimeout(() => {
-            if (!cancelled) {
-              setIsAuthModalOpen(false);
-              setSessionRestoreComplete(true);
-            }
-          }, 1000);
+          if (!isFinishingSignup) {
+            window.setTimeout(() => {
+              if (!cancelled) {
+                setIsAuthModalOpen(false);
+                setSessionRestoreComplete(true);
+              }
+            }, 1000);
+          }
         }
       } finally {
         if (!cancelled) {
@@ -1221,10 +1230,15 @@ export default function App() {
         <Suspense fallback={null}>
         <AuthModal
           isOpen={isAuthModalOpen}
-          onClose={() => setIsAuthModalOpen(false)}
+          onClose={() => {
+            const pendingUid = window.sessionStorage.getItem('mornai-new-signup');
+            if (pendingUid && pendingUid === auth.currentUser?.uid) window.sessionStorage.removeItem('mornai-new-signup');
+            setIsAuthModalOpen(false);
+          }}
           onOpenLegal={() => setIsLegalModalOpen(true)}
           initialMode={authMode}
           onSuccess={(user) => {
+            window.sessionStorage.removeItem('mornai-new-signup');
             setCurrentUser(user);
             setIsLoggedIn(true);
             setAutoRestoredSession(false);

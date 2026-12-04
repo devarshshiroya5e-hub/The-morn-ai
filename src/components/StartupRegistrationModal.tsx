@@ -548,7 +548,7 @@ export const StartupRegistrationModal: React.FC<StartupRegistrationModalProps> =
             onClick={onClose}
             aria-label="Close startup registration"
             title="Close"
-            className="ml-auto grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/25 bg-white/10 text-white shadow-sm backdrop-blur-md transition-colors hover:bg-white/20 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+            className="mornai-close-btn ml-auto h-10 w-10 shrink-0"
           >
             <X className="h-5 w-5" />
           </button>

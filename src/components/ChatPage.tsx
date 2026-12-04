@@ -719,7 +719,7 @@ export const ChatPage: React.FC<ChatPageProps> = ({ currentUser, startups, conne
               <button
                 type="button"
                 onClick={() => setMobileRoomListOpen(false)}
-                className="grid h-9 w-9 place-items-center rounded-xl border border-slate-200 bg-white text-slate-500 lg:hidden"
+                className="mornai-close-btn lg:hidden"
                 aria-label="Close conversations"
               >
                 <X className="h-4 w-4" />
