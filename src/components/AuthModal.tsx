@@ -378,14 +378,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
 
     if (step === 2) {
-      const roleDetails = role === 'founder'
-        ? min(startup, 2, 'Startup name') || min(industry, 2, 'Industry')
-        : min(desiredRole, 3, 'Desired startup role');
-
-      return roleDetails ||
+      return (
         (skills.length < 1 ? 'Add at least one skill so MornAI can match you accurately.' : '') ||
         (!experienceLevel ? 'Choose your experience level.' : '') ||
-        (!availability ? 'Choose your weekly availability.' : '');
+        (!availability ? 'Choose your weekly availability.' : '')
+      );
     }
 
     return '';
@@ -432,7 +429,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       email: fu.email || email,
       role,
       avatar: fu.photoURL || avatar(displayName),
-      title: role === 'founder' ? (profileTitle.trim() || 'Founder') : desiredRole.trim(),
+      title: role === 'founder' ? (profileTitle.trim() || 'Founder') : (desiredRole.trim() || skills[0] || 'Startup contributor'),
       bio: story.trim() || contribution.trim(),
       skills,
       onboarding,
@@ -769,19 +766,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                               <Role selected={role === 'employee'} click={() => setRole('employee')} icon={<UsersRound />} title="Looking for work" text="I want to use my skills and join a startup team." />
                             </div>
 
-                            {role === 'founder' ? (
-                              <div className="mt-6 grid gap-4 sm:grid-cols-2">
-                                <Text ai={false} p="Startup / project name" v={startup} s={setStartup} min={2} />
-                                <Text ai={false} p="Industry" v={industry} s={setIndustry} min={2} />
-                                <Select p="Current stage (optional)" value={stage} set={setStage} options={['Idea','MVP','Early traction','Growing team']} />
-                              </div>
-                            ) : (
-                              <div className="mt-6">
-                                <Text ai={false} p="Desired startup role (e.g. Video Editor, Developer)" v={desiredRole} s={setDesiredRole} min={3} />
-                              </div>
-                            )}
-
-                            <div className="relative mt-5">
+                            <div className="relative mt-6">
                               <label className="mb-2 block text-xs font-bold text-slate-500">Your key skills (select at least one)</label>
                               <Search className="absolute left-4 top-[3.1rem] h-5 w-5 text-slate-400" />
                               <input
@@ -813,7 +798,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                               <Select p="How many hours can you work each week?" value={availability} set={setAvailability} options={['Under 5 hours','5–10 hours','10–20 hours','20–30 hours','30+ hours']} />
                             </div>
 
-                            <p className="mt-4 text-xs leading-5 text-slate-400">You can add your full story, goals and more profile details after signing up.</p>
+                            <p className="mt-4 text-xs leading-5 text-slate-400">That’s the essentials. Add your exact target role, startup details, goals and full introduction from your profile after signing up.</p>
                             <Error text={error} />
                             <Next back={() => setStep(1)} next={done} label="Create my profile" loading={loading} />
                           </>
