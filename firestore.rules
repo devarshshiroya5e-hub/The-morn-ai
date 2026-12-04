@@ -44,6 +44,12 @@ service cloud.firestore {
         allow read, delete: if isUser(userId);
         allow create, update: if isUser(userId) && request.resource.data.userId == userId;
       }
+      match /aiChats/{chatId} {
+        allow read, create, update, delete: if isUser(userId);
+        match /messages/{messageId} {
+          allow read, create, update, delete: if isUser(userId);
+        }
+      }
     }
 
     match /publicProfiles/{userId} {
