@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { createUserWithEmailAndPassword, signInWithEmailAndPassword, signInWithPopup, updateProfile, User as FirebaseUser } from 'firebase/auth';
-import { postMornAI } from '../lib/mornaiAi';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -170,68 +169,6 @@ const formatAuthError = (error: any, fallback: string) => {
   return String(error?.message || fallback).replace('Firebase: ', '');
 };
 
-const AiExpandButton = ({
-  label = 'AI expand',
-  value,
-  onComplete,
-  field,
-}: {
-  label?: string;
-  value?: string;
-  onComplete?: (next: string) => void;
-  field?: string;
-}) => {
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-
-  const run = async () => {
-    const source = String(value || '').trim();
-    if (!source || !onComplete || busy) return;
-    setBusy(true);
-    setFailed(false);
-    try {
-      const data = await postMornAI<{ text?: string }>('writing-assist', {
-        text: source,
-        field: field || label,
-        context: 'Authentication and onboarding profile for THE MORN AI. Expand and organize the draft so it is more engaging and descriptive.',
-      });
-      const next = String(data?.text || '').trim();
-      if (next && next !== source) {
-        onComplete(next);
-      } else if (next) {
-        onComplete(next);
-      } else {
-        setFailed(true);
-      }
-    } catch (error) {
-      console.error('Auth AI writing assist failed:', error);
-      setFailed(true);
-      window.dispatchEvent(new CustomEvent('mornai-ai-error', { detail: String((error as Error)?.message || 'AI writing failed.') }));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <button
-      type="button"
-      onClick={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        void run();
-      }}
-      onMouseDown={(event) => event.preventDefault()}
-      disabled={!String(value || '').trim() || busy}
-      title={busy ? 'MornAI is rewriting this field…' : failed ? 'AI failed. Click to retry.' : label}
-      aria-label={label}
-      className="absolute bottom-2 left-2 z-20 inline-flex h-7 items-center gap-1 rounded-lg border border-violet-200 bg-white/95 px-2 text-[9px] font-black text-violet-600 shadow-sm transition hover:bg-violet-50 disabled:cursor-not-allowed disabled:opacity-60"
-    >
-      <Sparkles className={`h-3 w-3 ${busy ? 'animate-spin' : ''}`} />
-      {busy ? 'AI…' : failed ? 'Retry' : 'AI'}
-    </button>
-  );
-};
-
 const glass =
   'mornai-glass-button border-slate-200/70';
 
@@ -362,13 +299,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setQuery('');
   };
 
-  const min = (value: string, length: number, label: string) => {
-    const clean = value.trim();
-    if (!clean) return `${label} is required.`;
-    if (clean.length < length) return `${label} must be at least ${length} characters.`;
-    return '';
-  };
-
   const validateStep = () => {
     if (step === 1) {
       if (name.trim().length < 2) return 'Full name must be at least 2 characters.';
@@ -378,14 +308,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
 
     if (step === 2) {
-      const roleDetails = role === 'founder'
-        ? min(startup, 2, 'Startup name') || min(industry, 2, 'Industry')
-        : min(desiredRole, 3, 'Desired startup role');
-
-      return roleDetails ||
+      return (
         (skills.length < 1 ? 'Add at least one skill so MornAI can match you accurately.' : '') ||
         (!experienceLevel ? 'Choose your experience level.' : '') ||
-        (!availability ? 'Choose your weekly availability.' : '');
+        (!availability ? 'Choose your weekly availability.' : '')
+      );
     }
 
     return '';
@@ -432,7 +359,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       email: fu.email || email,
       role,
       avatar: fu.photoURL || avatar(displayName),
-      title: role === 'founder' ? (profileTitle.trim() || 'Founder') : desiredRole.trim(),
+      title: role === 'founder' ? (profileTitle.trim() || 'Founder') : (desiredRole.trim() || skills[0] || 'Startup contributor'),
       bio: story.trim() || contribution.trim(),
       skills,
       onboarding,
@@ -769,19 +696,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                               <Role selected={role === 'employee'} click={() => setRole('employee')} icon={<UsersRound />} title="Looking for work" text="I want to use my skills and join a startup team." />
                             </div>
 
-                            {role === 'founder' ? (
-                              <div className="mt-6 grid gap-4 sm:grid-cols-2">
-                                <Text ai={false} p="Startup / project name" v={startup} s={setStartup} min={2} />
-                                <Text ai={false} p="Industry" v={industry} s={setIndustry} min={2} />
-                                <Select p="Current stage (optional)" value={stage} set={setStage} options={['Idea','MVP','Early traction','Growing team']} />
-                              </div>
-                            ) : (
-                              <div className="mt-6">
-                                <Text ai={false} p="Desired startup role (e.g. Video Editor, Developer)" v={desiredRole} s={setDesiredRole} min={3} />
-                              </div>
-                            )}
-
-                            <div className="relative mt-5">
+                            <div className="relative mt-6">
                               <label className="mb-2 block text-xs font-bold text-slate-500">Your key skills (select at least one)</label>
                               <Search className="absolute left-4 top-[3.1rem] h-5 w-5 text-slate-400" />
                               <input
@@ -813,7 +728,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                               <Select p="How many hours can you work each week?" value={availability} set={setAvailability} options={['Under 5 hours','5–10 hours','10–20 hours','20–30 hours','30+ hours']} />
                             </div>
 
-                            <p className="mt-4 text-xs leading-5 text-slate-400">You can add your full story, goals and more profile details after signing up.</p>
+                            <p className="mt-4 text-xs leading-5 text-slate-400">That’s the essentials. Add your exact target role, startup details, goals and full introduction from your profile after signing up.</p>
                             <Error text={error} />
                             <Next back={() => setStep(1)} next={done} label="Create my profile" loading={loading} />
                           </>
@@ -865,37 +780,6 @@ const Field = ({ icon, type, placeholder, value, set, disabled, minLength }: any
       className={`mornai-auth-field w-full rounded-2xl border border-white/80 bg-white/[0.52] py-3.5 pl-12 pr-4 text-sm text-slate-900 outline-none backdrop-blur-2xl transition-all placeholder:text-slate-400 hover:border-indigo-200 focus:border-indigo-300 focus:bg-white/80 focus:ring-4 focus:ring-indigo-50 disabled:opacity-60 ${type !== 'password' && type !== 'email' ? 'pb-9' : ''}`}
     />
   </motion.div>
-);
-
-const Text = ({ p, v, s, min = 0, ai = true }: any) => (
-  <div className="relative">
-    <input
-      required
-      minLength={min}
-      value={v}
-      onChange={(e) => s(e.target.value)}
-      placeholder={p}
-      className={`mornai-signup-field w-full rounded-2xl px-4 ${ai ? 'pb-10' : 'py-3.5'} pt-3.5 text-sm text-slate-900 outline-none backdrop-blur-2xl transition-all placeholder:text-slate-400 focus:bg-white/80`}
-    />
-    {ai && <AiExpandButton value={v} onComplete={s} field={p} label={`AI assist: ${p}`} />}
-  </div>
-);
-
-const TextArea = ({ label, value, set, min, rows }: any) => (
-  <label className="mt-4 block">
-    <span className="mb-2 block text-xs font-bold text-slate-500">{label}</span>
-    <div className="relative">
-      <textarea
-        required
-        minLength={min}
-        value={value}
-        onChange={(e) => set(e.target.value)}
-        rows={rows}
-        className="mornai-signup-field w-full rounded-2xl px-4 pb-10 pt-3.5 text-sm leading-6 text-slate-900 outline-none backdrop-blur-2xl transition-all placeholder:text-slate-400 focus:bg-white/80"
-      />
-      <AiExpandButton value={value} onComplete={set} field={label} label={`AI assist: ${label}`} />
-    </div>
-  </label>
 );
 
 const Select = ({ p, value, set, options }: any) => (
