@@ -223,7 +223,8 @@ export default function App() {
           if (savedProfile.exists()) {
             setCurrentUser(normalizeUser(savedProfile.data() as User, user.uid));
             setIsLoggedIn(true);
-            const isFinishingSignup = window.sessionStorage.getItem('mornai-new-signup') === user.uid;
+            const signupMarker = window.sessionStorage.getItem('mornai-new-signup');
+            const isFinishingSignup = signupMarker === 'pending' || signupMarker === user.uid;
             setAutoRestoredSession(!isFinishingSignup);
             setSessionRestoreComplete(isFinishingSignup);
 
@@ -255,7 +256,8 @@ export default function App() {
           console.error('Failed to restore MornAI profile:', error);
           setCurrentUser(buildFallbackUser(user));
           setIsLoggedIn(true);
-          const isFinishingSignup = window.sessionStorage.getItem('mornai-new-signup') === user.uid;
+          const signupMarker = window.sessionStorage.getItem('mornai-new-signup');
+            const isFinishingSignup = signupMarker === 'pending' || signupMarker === user.uid;
           setAutoRestoredSession(!isFinishingSignup);
           setSessionRestoreComplete(isFinishingSignup);
 
