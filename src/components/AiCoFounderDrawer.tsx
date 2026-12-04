@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { collection, doc, getDocs, limit, orderBy, query, setDoc } from 'firebase/firestore';
 import { Startup, User } from '../types';
@@ -67,7 +67,7 @@ export const AiCoFounderDrawer: React.FC<AiCoFounderDrawerProps> = ({
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const isFounder = currentUser.role === 'founder';
-  const chatCollection = collection(db, 'users', currentUser.id, 'aiChats');
+  const chatCollection = useMemo(() => collection(db, 'users', currentUser.id, 'aiChats'), [currentUser.id]);
 
   const loadChat = useCallback(async (chatId: string) => {
     setLoadingHistory(true);
