@@ -255,15 +255,18 @@ export default function App() {
           console.error('Failed to restore MornAI profile:', error);
           setCurrentUser(buildFallbackUser(user));
           setIsLoggedIn(true);
-          setAutoRestoredSession(true);
-          setSessionRestoreComplete(false);
+          const isFinishingSignup = window.sessionStorage.getItem('mornai-new-signup') === user.uid;
+          setAutoRestoredSession(!isFinishingSignup);
+          setSessionRestoreComplete(isFinishingSignup);
 
-          window.setTimeout(() => {
-            if (!cancelled) {
-              setIsAuthModalOpen(false);
-              setSessionRestoreComplete(true);
-            }
-          }, 1000);
+          if (!isFinishingSignup) {
+            window.setTimeout(() => {
+              if (!cancelled) {
+                setIsAuthModalOpen(false);
+                setSessionRestoreComplete(true);
+              }
+            }, 1000);
+          }
         }
       } finally {
         if (!cancelled) {
