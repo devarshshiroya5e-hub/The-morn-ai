@@ -19,7 +19,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({ isOpen, onClose }) => {
       <div className="mx-auto mt-2 flex max-h-[calc(100dvh-1.5rem)] w-full max-w-lg flex-col overflow-hidden rounded-[28px] border border-white/10 bg-slate-900 text-white shadow-2xl sm:mt-0 sm:max-h-[calc(100dvh-2rem)]">
         <div className="shrink-0 flex items-center justify-between px-6 pt-6 pb-4">
           <h2 className="text-2xl font-bold">Legal Information</h2>
-          <button onClick={onClose} className="text-slate-400 hover:text-white">
+          <button type="button" onClick={onClose} aria-label="Close legal information" className="mornai-close-btn">
             <X className="w-6 h-6" />
           </button>
         </div>
