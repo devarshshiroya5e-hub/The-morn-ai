@@ -124,7 +124,7 @@ export const AppointmentBookingModal: React.FC<AppointmentBookingModalProps> = (
         {/* Close Button */}
         <button
           onClick={onClose}
-          className="absolute top-4 right-4 p-2 text-slate-400 hover:text-slate-600 rounded-full hover:bg-slate-100 transition-colors z-10"
+          className="mornai-close-btn absolute right-4 top-4 z-10"
         >
           <X className="w-5 h-5" />
         </button>
