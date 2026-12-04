@@ -125,19 +125,14 @@ export const StartupDetailModal: React.FC<StartupDetailModalProps> = ({
 
   return createPortal(
     <div className="fixed inset-0 z-[80] h-[100dvh] overflow-x-hidden overflow-y-auto overscroll-contain touch-pan-y bg-slate-950/60 p-2 scrollbar-gutter-stable backdrop-blur-sm sm:p-4" style={{ WebkitOverflowScrolling: 'touch' }}>
-      <button
-        type="button"
-        onClick={onClose}
-        aria-label="Close startup explorer"
-        title="Close"
-        className="mornai-close-btn absolute z-[130] h-11 w-11 rounded-full"
-        style={{
-          top: 16,
-          right: 'max(8px, calc((100vw - min(72rem, 100vw - 2rem)) / 2 - 52px))',
-        }}
-      >
-        <X className="h-5 w-5" />
-      </button>
+      <div className="mornai-startup-close-anchor pointer-events-none fixed inset-x-0 top-4 z-[150] flex justify-center px-4">
+        <div className="flex w-full max-w-6xl justify-end">
+          <button type="button" onClick={onClose} aria-label="Close startup explorer" title="Close startup explorer" className="mornai-startup-modal-close pointer-events-auto inline-flex items-center gap-2">
+            <X className="h-4 w-4" aria-hidden="true" />
+            <span>Close</span>
+          </button>
+        </div>
+      </div>
       <section className="relative mx-auto min-h-full w-full max-w-6xl overflow-hidden rounded-[30px] border border-white/80 bg-slate-50 shadow-[0_40px_120px_rgba(15,23,42,.32)]">
         <header>
           <div className="relative h-48 overflow-hidden rounded-t-[30px] sm:h-60">
