@@ -766,7 +766,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
                             <div className="mt-6 grid gap-3 sm:grid-cols-2">
                               <Role selected={role === 'founder'} click={() => setRole('founder')} icon={<Rocket />} title="Founder / Co-founder" text="I'm building a startup and want to find the right people." />
-                              <Role selected={role === 'employee'} click={() => setRole('employee')} icon={<UsersRound />} title="Contributor" text="I want to use my skills and join a startup team." />
+                              <Role selected={role === 'employee'} click={() => setRole('employee')} icon={<UsersRound />} title="Looking for work" text="I want to use my skills and join a startup team." />
                             </div>
 
                             {role === 'founder' ? (
@@ -810,7 +810,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
                             <div className="mt-5 grid gap-4 sm:grid-cols-2">
                               <Select p="Relevant experience" value={experienceLevel} set={setExperienceLevel} options={['New to this','Less than 1 year','1–3 years','3–5 years','5+ years']} />
-                              <Select p="How many hours can you work each week?" value={availability} set={setAvailability} options={['Under 5 hours','5–10 hours','10–20 hours','20–30 hours','30+ hours','Flexible']} />
+                              <Select p="How many hours can you work each week?" value={availability} set={setAvailability} options={['Under 5 hours','5–10 hours','10–20 hours','20–30 hours','30+ hours']} />
                             </div>
 
                             <p className="mt-4 text-xs leading-5 text-slate-400">You can add your full story, goals and more profile details after signing up.</p>
