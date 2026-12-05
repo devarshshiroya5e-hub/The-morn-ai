@@ -384,7 +384,7 @@ export const ensureDailyTasks = (
   const validIds = (preferences.dailyTaskIds || []).filter((id): id is DailyTaskAction =>
     dailyTaskCatalog[role].some((task) => task.id === id),
   );
-  if (preferences.dailyTaskDate === date && validIds.length === 3) {
+  if (preferences.dailyTaskDate === date && validIds.length === 3 && new Set(validIds).size === 3) {
     return preferences;
   }
 
@@ -405,7 +405,7 @@ export const getDailyTasks = (
   date: string,
 ): DailyTask[] => {
   const ready = ensureDailyTasks(preferences, userId, role, date);
-  const byId = new Map(buildDailyTasks(userId, role, date, preferences.dailyTaskIds || []).map((task) => [task.id, task]));
+  const byId = new Map(buildDailyTasks(userId, role, date, []).map((task) => [task.id, task]));
   return (ready.dailyTaskIds || [])
     .map((id) => byId.get(id as DailyTaskAction))
     .filter((task): task is DailyTask => Boolean(task));
