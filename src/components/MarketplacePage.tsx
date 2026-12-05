@@ -430,7 +430,8 @@ export const MarketplacePage: React.FC<MarketplacePageProps> = ({
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-[10px] font-black text-violet-800">{role.title}</span>
-                        <span className="mt-0.5 block truncate text-[9px] font-semibold text-slate-500">{getPartnershipText(role, formatMoney)}</span>
+                        <span className="mt-0.5 block truncate text-[9px] font-semibold text-slate-500">{role.experienceLevel || 'Experience flexible'} • {role.weeklyHours || role.commitment} • {role.workMode || 'Flexible'}</span>
+                        <span className="mt-1 block truncate text-[9px] font-black text-emerald-700">{getPartnershipText(role, formatMoney)}</span>
                       </span>
                       <ArrowRight className="h-3 w-3 shrink-0 text-violet-300 transition group-hover:text-violet-600" />
                     </button>
