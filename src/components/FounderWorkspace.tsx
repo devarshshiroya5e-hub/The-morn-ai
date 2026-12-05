@@ -159,6 +159,10 @@ export const FounderWorkspace: React.FC<FounderWorkspaceProps> = ({
     setRoleMakerError('');
   };
 
+  const updateRolePartnership = (patch: Partial<RolePartnership>) => {
+    setRolePartnership((previous) => ({ ...previous, ...patch }));
+  };
+
   const resetRoleMaker = () => {
     setTargetRoleInput('');
     setRoleSkillInput('');
