@@ -349,8 +349,33 @@ export const FounderWorkspace: React.FC<FounderWorkspaceProps> = ({
     setRoleMakerError('');
     setRolePublishNotice('');
     try {
+      // Keep this API payload deliberately small. The full startup object includes
+      // history logs, tasks and other data that can exceed the server's JSON limit.
+      const startupAiContext = {
+        id: startup.id,
+        name: startup.name,
+        tagline: startup.tagline,
+        industry: startup.industry,
+        stage: startup.stage,
+        pitch: startup.pitch,
+        problem: startup.problem,
+        solution: startup.solution,
+        targetCustomer: startup.targetCustomer,
+        businessModel: startup.businessModel,
+        tractionDetails: startup.tractionDetails,
+        competitiveAdvantage: startup.competitiveAdvantage,
+        foundingStory: startup.foundingStory,
+        vision: startup.vision,
+        currentChallenges: startup.currentChallenges,
+        techStack: (startup.techStack || []).slice(0, 16),
+        website: startup.website,
+        location: startup.location,
+        coverImage: startup.coverImage,
+        logo: startup.logo,
+        roadmap: (startup.roadmap || []).slice(0, 3).map((item) => ({ title: item.title, description: item.description })),
+      };
       const data = await postMornAI<any>('generate-role-post', {
-        startup,
+        startup: startupAiContext,
         targetRoleTitle: title,
         roleRequirements: {
           title,
@@ -365,7 +390,13 @@ export const FounderWorkspace: React.FC<FounderWorkspaceProps> = ({
         },
         partnership: rolePartnership,
       });
-      if (!data?.rolePost) throw new Error('MornAI did not return a role description. Please try again.');
+      const fallbackDescription = 'Join ' + startup.name + ' as ' + title + '. You will own ' + roleScope.trim() + '. This is a ' + roleWorkMode.toLowerCase() + ' opportunity for ' + roleExperienceLevel.toLowerCase() + ' contributors, with ' + roleWeeklyHours + ' each week.';
+      const roleCopy = data?.rolePost || {
+        title,
+        description: fallbackDescription,
+        responsibilities: [roleScope.trim(), 'Success expectation: ' + roleSuccessCriteria.trim(), 'Begin ' + roleStartTimeline.toLowerCase() + ' for ' + roleEngagementDuration.toLowerCase() + '.'],
+        idealCandidate: roleExperienceLevel + ' experience with ' + roleSkills.slice(0, 6).join(', ') + '.',
+      };
 
       const label = partnershipOptions.find((option) => option.value === mode)?.label || rolePartnership.label;
       const normalizedPartnership: RolePartnership = {
@@ -393,9 +424,11 @@ export const FounderWorkspace: React.FC<FounderWorkspaceProps> = ({
         stipendRange: rolePaymentSummary || label,
         commitment: roleWeeklyHours + ' / week • ' + roleWorkMode,
         skills: roleSkills,
-        description: String(data.rolePost.description || '').trim(),
-        responsibilities: Array.isArray(data.rolePost.responsibilities) ? data.rolePost.responsibilities.filter((item: unknown) => typeof item === 'string').slice(0, 6) : [],
-        idealCandidate: String(data.rolePost.idealCandidate || (roleExperienceLevel + ' experience with ' + roleSkills.slice(0, 4).join(', '))).trim(),
+        description: String(roleCopy.description || fallbackDescription).trim(),
+        responsibilities: Array.isArray(roleCopy.responsibilities) && roleCopy.responsibilities.length
+          ? roleCopy.responsibilities.filter((item: unknown) => typeof item === 'string').slice(0, 6)
+          : [roleScope.trim(), 'Success expectation: ' + roleSuccessCriteria.trim()],
+        idealCandidate: String(roleCopy.idealCandidate || (roleExperienceLevel + ' experience with ' + roleSkills.slice(0, 6).join(', '))).trim(),
         experienceLevel: roleExperienceLevel,
         weeklyHours: roleWeeklyHours,
         workMode: roleWorkMode,
@@ -415,7 +448,9 @@ export const FounderWorkspace: React.FC<FounderWorkspaceProps> = ({
       };
       await onUpdateStartup(updated);
       setGeneratedRoleDraft(draft);
-      setRolePublishNotice('Published to Network. This role is now attached to ' + startup.name + ' and visible in its open opportunities.');
+      setRolePublishNotice(data?.local
+        ? 'Published to Network using MornAI’s fast backup writer. Every requirement and offer you selected is saved with the role.'
+        : 'Published to Network. Every requirement and offer you selected is saved with the role.');
       setTargetRoleInput('');
       setRoleSkillInput('');
       setRoleSkills([]);
@@ -1211,7 +1246,7 @@ export const FounderWorkspace: React.FC<FounderWorkspaceProps> = ({
                   type="button"
                   onClick={() => void handleGenerateRolePost()}
                   disabled={isGeneratingRole}
-                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-700 to-indigo-700 px-5 py-3 text-xs font-extrabold text-white shadow-lg shadow-violet-200 transition hover:-translate-y-0.5 hover:shadow-xl disabled:cursor-wait disabled:opacity-55"
+                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-violet-800 bg-violet-800 px-5 py-3 text-xs font-extrabold text-white shadow-none transition hover:-translate-y-0.5 hover:bg-violet-900 disabled:cursor-wait disabled:opacity-55"
                 >
                   <BrainCircuit className={isGeneratingRole ? 'h-4 w-4 animate-spin' : 'h-4 w-4'} />
                   {isGeneratingRole ? 'Generating and publishing…' : 'Generate role with AI'}
