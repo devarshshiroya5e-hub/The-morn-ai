@@ -1554,3 +1554,23 @@ export const FounderWorkspace: React.FC<FounderWorkspaceProps> = ({
     </div>
   );
 };
+
+
+const RoleSelect: React.FC<{
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: string[];
+}> = ({ label, value, onChange, options }) => (
+  <label className="block text-[10px] font-black uppercase tracking-[.1em] text-slate-500">
+    {label}
+    <select
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-xs font-bold normal-case tracking-normal text-slate-800 outline-none focus:border-violet-300 focus:ring-2 focus:ring-violet-50"
+    >
+      <option value="">Select...</option>
+      {options.map((option) => <option key={option} value={option}>{option}</option>)}
+    </select>
+  </label>
+);
