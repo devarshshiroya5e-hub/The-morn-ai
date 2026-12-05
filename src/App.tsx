@@ -507,7 +507,7 @@ export default function App() {
   }, [isLoggedIn, currentUser.id]);
 
   const completeDailyTask = useCallback((action: DailyTaskAction) => {
-    if (!isLoggedIn || !currentUser.id) return;
+    if (!preferencesReady || !isLoggedIn || !currentUser.id) return;
 
     setPreferences((previous) => {
       const ready = ensureDailyTasks(previous, currentUser.id, currentUser.role, todayKey);
@@ -529,7 +529,7 @@ export default function App() {
       ).catch((error) => console.error('Failed to persist completed daily mission:', error));
       return next;
     });
-  }, [isLoggedIn, currentUser.id, currentUser.role, todayKey]);
+  }, [preferencesReady, isLoggedIn, currentUser.id, currentUser.role, todayKey]);
 
   // Completing a mission is tied to the real destination becoming active, not
   // to the dashboard button that happened to lead there.
