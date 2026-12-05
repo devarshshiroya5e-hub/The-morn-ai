@@ -39,8 +39,6 @@ interface HomeDashboardProps {
   completedDailyTaskIds: string[];
   onOpenDailyTask: (action: DailyTaskAction) => void;
   onOpenNetwork: (tab?: 'people' | 'startups' | 'opportunities') => void;
-  onOpenWorkspace: () => void;
-  onOpenMessages: () => void;
   onOpenNotifications: () => void;
   onOpenAiDrawer: () => void;
   onOpenPricing: () => void;
@@ -63,8 +61,6 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   completedDailyTaskIds,
   onOpenDailyTask,
   onOpenNetwork,
-  onOpenWorkspace,
-  onOpenMessages,
   onOpenNotifications,
   onOpenAiDrawer,
   onOpenPricing,
