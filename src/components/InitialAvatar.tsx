@@ -13,24 +13,44 @@ export const InitialAvatar: React.FC<InitialAvatarProps> = ({
   className = 'h-10 w-10 rounded-xl',
   textClassName = 'text-sm font-black',
 }) => {
-  const [broken, setBroken] = useState(false);
-  // A previous URL may have failed before the profile received a new Supabase URL.
-  // Reset the fallback whenever src changes so the newly uploaded image is retried.
-  useEffect(() => {
-    setBroken(false);
-  }, [src]);
-  const initial = (name.trim().charAt(0) || 'M').toUpperCase();
+  const [retryCount, setRetryCount] = useState(0);
+  const [failed, setFailed] = useState(false);
 
-  return src && !broken ? (
+  // Reset the retry cycle whenever a different startup/profile image is supplied.
+  useEffect(() => {
+    setRetryCount(0);
+    setFailed(false);
+  }, [src]);
+
+  // Retry transient network/CDN failures instead of permanently showing initials.
+  useEffect(() => {
+    if (!failed || retryCount >= 2) return;
+    const delay = retryCount === 0 ? 700 : 1600;
+    const timer = window.setTimeout(() => {
+      setFailed(false);
+      setRetryCount((count) => count + 1);
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [failed, retryCount]);
+
+  const initial = (name.trim().charAt(0) || 'M').toUpperCase();
+  const canAddCacheBuster = Boolean(src && (src.startsWith('https://') || src.startsWith('http://')));
+  const imageSrc = src && retryCount > 0 && canAddCacheBuster
+    ? `${src}${src.includes('?') ? '&' : '?'}mornai_retry=${retryCount}`
+    : src;
+
+  return src && !failed ? (
     <img
-      key={src}
-      src={src}
+      key={`${src}-${retryCount}`}
+      src={imageSrc || undefined}
       alt=""
       className={`${className} object-cover`}
       decoding="async"
       onError={() => {
-        console.warn('MornAI image failed to load:', src);
-        setBroken(true);
+        console.warn('MornAI startup/profile image failed to load:', imageSrc, {
+          attempt: retryCount + 1,
+        });
+        setFailed(true);
       }}
     />
   ) : (
