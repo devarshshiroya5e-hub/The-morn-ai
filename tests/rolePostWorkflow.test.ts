@@ -61,3 +61,13 @@ test("workspace startup details editor covers editable business profile fields",
     assert.ok(present, "Missing editor field: " + field);
   }
 });
+
+
+test("workspace brand uploads use authenticated resumable storage and persist the resulting URLs", () => {
+  assert.match(workspace, /auth\.currentUser\.uid !== currentUser\.id/);
+  assert.match(workspace, /uploadBytesResumable/);
+  assert.match(workspace, /onUpdateStartup\(updated\)/);
+  assert.match(workspace, /setBrandAssetProgress\(progress\)/);
+  assert.match(workspace, /startups\/\$\{startup\.id\}\/brand/);
+  assert.match(app, /const batch = writeBatch\(db\)/);
+});
