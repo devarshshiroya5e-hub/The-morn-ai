@@ -31,8 +31,8 @@ import {
   X
 } from 'lucide-react';
 import { useBodyScrollLock } from '../lib/useBodyScrollLock';
-import { auth, getMornaiStorage } from '../lib/firebase';
-import type { StorageReference } from 'firebase/storage';
+import { auth } from '../lib/firebase';
+import { deleteStartupBrandAssetByUrl, deleteStartupBrandAssetPath, uploadStartupBrandAsset } from '../lib/supabaseStorage';
 import { convertLocalToUsd, formatAnyCurrency, getCurrencyOptions, useLocalizedCurrency } from '../lib/currency';
 
 interface FounderWorkspaceProps {
@@ -115,8 +115,8 @@ export const FounderWorkspace: React.FC<FounderWorkspaceProps> = ({
     setBrandAssetError('');
     setBrandAssetMessage(imageKind === 'logo' ? 'Preparing startup logo…' : 'Preparing startup wallpaper…');
 
-    let uploadedObject: StorageReference | null = null;
-    let storageSdk: typeof import('firebase/storage') | null = null;
+    let uploadedObjectPath: string | null = null;
+    const previousImageUrl = imageKind === 'logo' ? startup.logo : startup.coverImage;
 
     try {
       await auth.authStateReady();
@@ -124,17 +124,15 @@ export const FounderWorkspace: React.FC<FounderWorkspaceProps> = ({
         throw new Error('Your sign-in session is not ready. Refresh the page and try again.');
       }
 
-      const [storage, sdk] = await Promise.all([
-        getMornaiStorage(),
-        import('firebase/storage'),
-      ]);
-      storageSdk = sdk;
-
       // Resize large images and encode them as WebP before upload. Transparency is
       // retained, and the original file remains the fallback if WebP is larger.
       let uploadBlob: Blob = file;
       let uploadMimeType = mimeType;
-      let uploadExtension = extension || (mimeType === 'image/png' ? 'png' : mimeType === 'image/jpeg' ? 'jpg' : 'webp');
+      let uploadExtension = mimeType === 'image/png'
+        ? 'png'
+        : mimeType === 'image/jpeg'
+          ? (extension === 'jpeg' ? 'jpeg' : 'jpg')
+          : 'webp';
 
       if (typeof createImageBitmap === 'function' && (file.size > 900 * 1024)) {
         try {
@@ -162,37 +160,28 @@ export const FounderWorkspace: React.FC<FounderWorkspaceProps> = ({
           }
         } catch (optimizationError) {
           // Some mobile browsers cannot decode a selected image with createImageBitmap.
-          // Keep the original supported file and continue with the resumable upload.
+          // Keep the original supported file and continue with the Supabase upload.
           console.warn('Image optimization skipped; uploading original file:', optimizationError);
         }
       }
 
-      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '').replace(/\.[^.]+$/, '').slice(-64) || imageKind;
-      const storagePath = `startups/${startup.id}/brand/${imageKind}-${Date.now()}-${safeName}.${uploadExtension}`;
-      const fileRef = sdk.ref(storage, storagePath);
-      const uploadTask = sdk.uploadBytesResumable(fileRef, uploadBlob, {
-        contentType: uploadMimeType,
-        cacheControl: 'public,max-age=31536000,immutable',
-      });
-
       setBrandAssetMessage(imageKind === 'logo' ? 'Uploading startup logo…' : 'Uploading startup wallpaper…');
-      await new Promise<void>((resolve, reject) => {
-        uploadTask.on(
-          'state_changed',
-          (snapshot) => {
-            const progress = snapshot.totalBytes > 0
-              ? Math.min(100, Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 100))
-              : 0;
-            setBrandAssetProgress(progress);
-            setBrandAssetMessage(`Uploading ${imageKind} · ${progress}%`);
-          },
-          reject,
-          resolve,
-        );
+      const uploadedAsset = await uploadStartupBrandAsset({
+        ownerUid: currentUser.id,
+        startupId: startup.id,
+        imageKind,
+        fileName: file.name,
+        blob: uploadBlob,
+        contentType: uploadMimeType,
+        extension: uploadExtension,
+        onProgress: (progress) => {
+          setBrandAssetProgress(progress);
+          setBrandAssetMessage(`Uploading ${imageKind} · ${progress}%`);
+        },
       });
+      uploadedObjectPath = uploadedAsset.objectPath;
+      const downloadUrl = uploadedAsset.publicUrl;
 
-      uploadedObject = uploadTask.snapshot.ref;
-      const downloadUrl = await sdk.getDownloadURL(uploadedObject);
       const updated: Startup = {
         ...startup,
         ...(imageKind === 'logo' ? { logo: downloadUrl } : { coverImage: downloadUrl }),
@@ -205,28 +194,37 @@ export const FounderWorkspace: React.FC<FounderWorkspaceProps> = ({
       // Persist the URL through the same startup update pipeline so workspace,
       // public listing and role cards all change together.
       await onUpdateStartup(updated);
+
+      // Remove replaced MornAI assets only after Firestore has saved the new URL.
+      // Older Firebase Storage URLs and unrelated URLs are intentionally ignored.
+      if (previousImageUrl && previousImageUrl !== downloadUrl) {
+        try {
+          await deleteStartupBrandAssetByUrl(previousImageUrl, currentUser.id);
+        } catch (cleanupError) {
+          console.warn('The new startup image was saved, but the previous Supabase image could not be removed:', cleanupError);
+        }
+      }
+
       setBrandAssetProgress(100);
       setBrandAssetMessage(imageKind === 'logo' ? 'Startup logo updated.' : 'Startup wallpaper updated.');
     } catch (error) {
-      if (uploadedObject && storageSdk) {
-        await storageSdk.deleteObject(uploadedObject).catch(() => undefined);
+      if (uploadedObjectPath) {
+        await deleteStartupBrandAssetPath(uploadedObjectPath, currentUser.id).catch(() => undefined);
       }
 
       console.error('Startup brand image update failed:', error);
       const code = error && typeof error === 'object' && 'code' in error
         ? String((error as { code?: unknown }).code || '')
         : '';
-      const message = code === 'storage/unauthorized'
-        ? 'Firebase Storage denied this upload. The deployed Storage rules or startup-owner record do not authorize this account.'
-        : code === 'storage/bucket-not-found'
-          ? 'The Firebase Storage bucket for MornAI was not found. Check the project Storage bucket configuration.'
-          : code === 'storage/retry-limit-exceeded' || code === 'unavailable'
-            ? 'The upload stopped because of a network problem. Check your connection and retry.'
-            : code === 'permission-denied'
-              ? 'Firebase denied saving the startup image URL. Confirm this account owns the selected startup.'
-              : error instanceof Error
-                ? error.message
-                : 'Could not update this startup image. Please try again.';
+      const message = code === 'supabase/forbidden'
+        ? 'Supabase rejected the upload. Check that Firebase Third-Party Auth is connected and the three MornAI Storage policies are installed.'
+        : code === 'supabase/network' || code === 'supabase/timeout'
+          ? 'The upload stopped because of a network problem. Check your connection and retry.'
+          : code === 'permission-denied'
+            ? 'Firebase denied saving the startup image URL. Confirm this account owns the selected startup.'
+            : error instanceof Error
+              ? error.message
+              : 'Could not update this startup image. Please try again.';
       setBrandAssetError(code ? `${message} (${code})` : message);
       setBrandAssetMessage('');
     } finally {

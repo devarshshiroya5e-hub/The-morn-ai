@@ -92,12 +92,6 @@ export const db = initializeFirestore(app, {
   experimentalAutoDetectLongPolling: false,
   experimentalForceLongPolling: true,
 });
-// Load Firebase Storage only when a user actually uploads a file. The public
-// landing page and normal sign-in flow should not download the upload SDK.
-export const getMornaiStorage = async () => {
-  const { getStorage } = await import('firebase/storage');
-  return getStorage(app);
-};
 export const analytics = typeof window === 'undefined'
   ? null
   : isSupported().then((supported) => supported ? getAnalytics(app) : null);
