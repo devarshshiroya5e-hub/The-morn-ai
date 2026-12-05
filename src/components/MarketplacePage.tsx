@@ -454,7 +454,7 @@ export const MarketplacePage: React.FC<MarketplacePageProps> = ({
         <section className="space-y-3">
           {rankedRoles.map(({ startup, role, score, matched }) => (
             <article key={role.id} className="mornai-role-card">
-              <img src={startup.logo} alt="" className="h-12 w-12 rounded-2xl object-cover" />
+              <InitialAvatar name={startup.name} src={startup.logo} className="h-12 w-12 rounded-2xl" textClassName="text-xs font-black" />
               <div className="min-w-0 flex-1">
                 {(role.startupCoverImage || startup.coverImage) && (
                   <div className="relative mb-2 h-12 overflow-hidden rounded-xl bg-gradient-to-r from-violet-100 to-sky-100">
