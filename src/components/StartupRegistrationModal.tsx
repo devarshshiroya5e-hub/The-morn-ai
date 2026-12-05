@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { postMornAI } from '../lib/mornaiAi';
-import { getMornaiStorage } from '../lib/firebase';
+import { deleteStartupBrandAssetPath, uploadStartupBrandAsset } from '../lib/supabaseStorage';
 import { PartnershipMode, RolePartnership, Startup, User } from '../types';
 import { convertLocalToUsd, convertUsd, formatAnyCurrency, getCurrencyOptions, useLocalizedCurrency } from '../lib/currency';
 import { X, Sparkles, BrainCircuit, Rocket, PlusCircle, Check, UploadCloud, ImagePlus } from 'lucide-react';
@@ -290,28 +290,61 @@ export const StartupRegistrationModal: React.FC<StartupRegistrationModalProps> =
     let startupLogo = 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=200&q=80';
     let startupCover = 'https://images.unsplash.com/photo-1519389950473-47ba0277781c?auto=format&fit=crop&w=1200&q=80';
 
+    const uploadedBrandAssetPaths: string[] = [];
     try {
-      if (logoFile || coverFile) {
-        const [storage, storageSdk] = await Promise.all([
-          getMornaiStorage(),
-          import('firebase/storage'),
-        ]);
-        const { ref, uploadBytes, getDownloadURL } = storageSdk;
+      const uploadRegistrationImage = async (file: File, imageKind: 'logo' | 'wallpaper') => {
+        const extension = file.name.split('.').pop()?.toLowerCase() || '';
+        const mimeByExtension: Record<string, string> = {
+          png: 'image/png',
+          jpg: 'image/jpeg',
+          jpeg: 'image/jpeg',
+          webp: 'image/webp',
+        };
+        const contentType = ['image/png', 'image/jpeg', 'image/webp'].includes(file.type)
+          ? file.type
+          : mimeByExtension[extension];
+        const normalizedExtension = contentType === 'image/png'
+          ? 'png'
+          : contentType === 'image/webp'
+            ? 'webp'
+            : extension === 'jpeg' ? 'jpeg' : 'jpg';
 
-        if (logoFile) {
-          const logoRef = ref(storage, `startups/${startupId}/logo-${Date.now()}-${logoFile.name.replace(/[^a-zA-Z0-9._-]/g, '')}`);
-          await uploadBytes(logoRef, logoFile, { contentType: logoFile.type });
-          startupLogo = await getDownloadURL(logoRef);
+        if (!contentType) {
+          throw new Error('Choose a PNG, JPG or WebP image for your startup branding.');
         }
-        if (coverFile) {
-          const coverRef = ref(storage, `startups/${startupId}/cover-${Date.now()}-${coverFile.name.replace(/[^a-zA-Z0-9._-]/g, '')}`);
-          await uploadBytes(coverRef, coverFile, { contentType: coverFile.type });
-          startupCover = await getDownloadURL(coverRef);
+        if (!file.size || file.size > 10 * 1024 * 1024) {
+          throw new Error('Startup images must be greater than 0 bytes and no larger than 10 MB.');
         }
+
+        const uploaded = await uploadStartupBrandAsset({
+          ownerUid: currentUser.id,
+          startupId,
+          imageKind,
+          fileName: file.name,
+          blob: file,
+          contentType,
+          extension: normalizedExtension,
+        });
+        uploadedBrandAssetPaths.push(uploaded.objectPath);
+        return uploaded.publicUrl;
+      };
+
+      if (logoFile) {
+        startupLogo = await uploadRegistrationImage(logoFile, 'logo');
+      }
+      if (coverFile) {
+        startupCover = await uploadRegistrationImage(coverFile, 'wallpaper');
       }
     } catch (uploadError) {
       console.error('Startup image upload failed:', uploadError);
-      setSaveError('The startup image upload failed. Please try smaller image files and try again.');
+      await Promise.all(
+        uploadedBrandAssetPaths.map((path) => deleteStartupBrandAssetPath(path, currentUser.id).catch((cleanupError) => {
+          console.warn('Could not clean up a partially uploaded startup registration image:', cleanupError);
+        }))
+      );
+      setSaveError(uploadError instanceof Error
+        ? uploadError.message
+        : 'The startup image upload failed. Please check your connection and try again.');
       setIsSynthesizing(false);
       return;
     }
