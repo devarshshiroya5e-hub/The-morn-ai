@@ -1236,6 +1236,23 @@ export default function App() {
     if (activeStartupContext?.id === updatedStartup.id) {
       setActiveStartupContext(updatedStartup);
     }
+    // Modal and booking views hold their own startup snapshots. Keep them in
+    // sync so they cannot continue rendering the previous logo URL after save.
+    setSelectedStartupForDetail((previous) =>
+      previous?.id === updatedStartup.id ? updatedStartup : previous
+    );
+    setBookingModalStartup((previous) =>
+      previous?.id === updatedStartup.id ? updatedStartup : previous
+    );
+    setBookingModalRole((previous) =>
+      previous && previous.startupId === updatedStartup.id
+        ? {
+            ...previous,
+            startupLogo: updatedStartup.logo,
+            startupCoverImage: updatedStartup.coverImage,
+          }
+        : previous
+    );
     showToast(`Startup "${updatedStartup.name}" saved.`);
   };
 
