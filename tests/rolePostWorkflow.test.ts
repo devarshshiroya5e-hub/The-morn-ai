@@ -55,7 +55,9 @@ test("workspace startup details editor covers editable business profile fields",
   ]) {
     const present = field === "techStack"
       ? /techStack:\s*techStackInput/.test(workspace)
-      : workspace.includes("'" + field + "'");
+      : field === "valuationUsd"
+        ? /draft\.valuationUsd/.test(workspace)
+        : workspace.includes("'" + field + "'");
     assert.ok(present, "Missing editor field: " + field);
   }
 });
