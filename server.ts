@@ -978,8 +978,19 @@ app.post("/api/ai/generate-role-post", async (req, res) => {
       pitch: String(startup.pitch || "").slice(0, 1200),
       problem: String(startup.problem || "").slice(0, 600),
       solution: String(startup.solution || "").slice(0, 600),
+      targetCustomer: String(startup.targetCustomer || "").slice(0, 500),
+      businessModel: String(startup.businessModel || "").slice(0, 500),
+      tractionDetails: String(startup.tractionDetails || "").slice(0, 500),
+      competitiveAdvantage: String(startup.competitiveAdvantage || "").slice(0, 500),
+      foundingStory: String(startup.foundingStory || "").slice(0, 500),
+      vision: String(startup.vision || "").slice(0, 500),
+      currentChallenges: String(startup.currentChallenges || "").slice(0, 500),
+      location: String(startup.location || "").slice(0, 120),
+      website: String(startup.website || "").slice(0, 200),
       techStack: Array.isArray(startup.techStack) ? startup.techStack.slice(0, 20) : [],
       roadmap: Array.isArray(startup.roadmap) ? startup.roadmap.slice(0, 5) : [],
+      coverImage: String(startup.coverImage || "").slice(0, 500),
+      logo: String(startup.logo || "").slice(0, 500),
     }).slice(0, 6000);
 
     const ai = getAiClient();
