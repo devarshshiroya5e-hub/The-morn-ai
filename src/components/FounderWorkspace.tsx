@@ -31,6 +31,7 @@ import {
   X
 } from 'lucide-react';
 import { useBodyScrollLock } from '../lib/useBodyScrollLock';
+import { convertLocalToUsd, formatAnyCurrency, getCurrencyOptions, useLocalizedCurrency } from '../lib/currency';
 
 interface FounderWorkspaceProps {
   startup: Startup;
@@ -102,7 +103,30 @@ export const FounderWorkspace: React.FC<FounderWorkspaceProps> = ({
 
   // AI Role Maker state
   const [targetRoleInput, setTargetRoleInput] = useState('');
+  const [roleSkillInput, setRoleSkillInput] = useState('');
+  const [roleSkills, setRoleSkills] = useState<string[]>([]);
+  const [roleExperienceLevel, setRoleExperienceLevel] = useState('');
+  const [roleWeeklyHours, setRoleWeeklyHours] = useState('');
+  const [roleWorkMode, setRoleWorkMode] = useState('');
+  const [roleEngagementDuration, setRoleEngagementDuration] = useState('');
+  const [roleStartTimeline, setRoleStartTimeline] = useState('');
+  const [roleScope, setRoleScope] = useState('');
+  const [roleSuccessCriteria, setRoleSuccessCriteria] = useState('');
+  const [roleMakerError, setRoleMakerError] = useState('');
+  const [rolePublishNotice, setRolePublishNotice] = useState('');
   const [generatedRoleDraft, setGeneratedRoleDraft] = useState<RolePost | null>(null);
+  const { currency: roleCurrency, rates: roleCurrencyRates } = useLocalizedCurrency(currentUser);
+  const roleCurrencyOptions = getCurrencyOptions();
+  const [rolePartnership, setRolePartnership] = useState<RolePartnership>(() => ({
+    mode: 'pay_per_task',
+    label: 'Per task',
+    amount: 500,
+    currencyCode: roleCurrency,
+    unit: 'task',
+    details: '',
+    milestone: '',
+    expectation: '',
+  }));
   const partnershipOptions: Array<{ value: PartnershipMode; label: string }> = [
     { value: 'equity', label: 'Equity' },
     { value: 'pay_on_delivery', label: 'Pay on delivery / milestone' },
@@ -118,6 +142,48 @@ export const FounderWorkspace: React.FC<FounderWorkspaceProps> = ({
     { value: 'helper', label: 'Volunteer / helper' },
     { value: 'custom', label: 'Custom arrangement' },
   ];
+
+  const cashPartnershipModes: PartnershipMode[] = ['pay_per_hour', 'pay_per_task', 'fixed_project', 'pay_on_delivery', 'monthly_salary', 'equity_plus_cash'];
+  const percentagePartnershipModes: PartnershipMode[] = ['equity', 'revenue_share', 'profit_share', 'commission', 'equity_plus_cash'];
+  const roleSkillSuggestions = Array.from(new Set([
+    ...(startup.techStack || []),
+    'Communication', 'Problem solving', 'Project management', 'React', 'TypeScript', 'Python',
+    'Node.js', 'AI / Machine Learning', 'Figma', 'Digital marketing', 'Sales', 'Video editing',
+  ])).filter((skill) => !roleSkills.some((item) => item.toLowerCase() === skill.toLowerCase())).slice(0, 10);
+
+  const addRoleSkill = (value: string) => {
+    const skill = value.trim().replace(/\s+/g, ' ');
+    if (!skill) return;
+    setRoleSkills((previous) => previous.some((item) => item.toLowerCase() === skill.toLowerCase()) ? previous : [...previous, skill]);
+    setRoleSkillInput('');
+    setRoleMakerError('');
+  };
+
+  const resetRoleMaker = () => {
+    setTargetRoleInput('');
+    setRoleSkillInput('');
+    setRoleSkills([]);
+    setRoleExperienceLevel('');
+    setRoleWeeklyHours('');
+    setRoleWorkMode('');
+    setRoleEngagementDuration('');
+    setRoleStartTimeline('');
+    setRoleScope('');
+    setRoleSuccessCriteria('');
+    setRolePartnership({
+      mode: 'pay_per_task',
+      label: 'Per task',
+      amount: 500,
+      currencyCode: roleCurrency,
+      unit: 'task',
+      details: '',
+      milestone: '',
+      expectation: '',
+    });
+    setRoleMakerError('');
+    setRolePublishNotice('');
+    setGeneratedRoleDraft(null);
+  };
 
   // Task delegation state
   const [selectedAssigneeId, setSelectedAssigneeId] = useState<string>(startup.members[1]?.userId || '');
@@ -193,53 +259,118 @@ export const FounderWorkspace: React.FC<FounderWorkspaceProps> = ({
     setShowAddLogModal(false);
   };
 
-  // 3. Trigger AI Role Post Generator
+  // Generate the candidate-facing copy from the full founder brief, then publish it immediately.
   const handleGenerateRolePost = async () => {
+    const title = targetRoleInput.trim();
+    const mode = rolePartnership.mode;
+    const percentage = Number(rolePartnership.equityPercent || 0);
+    const amount = Number(rolePartnership.amount || 0);
+    if (title.length < 3) return setRoleMakerError('Enter a role title with at least 3 characters.');
+    if (roleSkills.length === 0) return setRoleMakerError('Add at least one required skill.');
+    if (!roleExperienceLevel || !roleWeeklyHours || !roleWorkMode || !roleEngagementDuration || !roleStartTimeline) return setRoleMakerError('Complete the five selection questions before generating the role.');
+    if (roleScope.trim().length < 20) return setRoleMakerError('Describe the role scope in at least 20 characters.');
+    if (roleSuccessCriteria.trim().length < 15) return setRoleMakerError('Add a measurable success expectation in at least 15 characters.');
+    if (percentagePartnershipModes.includes(mode) && (!Number.isFinite(percentage) || percentage <= 0 || percentage > 100)) return setRoleMakerError('Enter a percentage greater than 0 and no more than 100.');
+    if (cashPartnershipModes.includes(mode) && (!Number.isFinite(amount) || amount <= 0)) return setRoleMakerError('Enter the cash amount for the selected payment method.');
+    if ((mode === 'custom' || mode === 'work_exchange' || mode === 'helper') && !rolePartnership.details?.trim()) return setRoleMakerError('Describe the custom, exchange or helper arrangement.');
+
     setIsGeneratingRole(true);
+    setRoleMakerError('');
+    setRolePublishNotice('');
     try {
       const data = await postMornAI<any>('generate-role-post', {
-          startup,
-          targetRoleTitle: targetRoleInput.trim() || undefined,
-        });
-      if (data.rolePost) {
-        const draft: RolePost = {
-          id: `role-${Date.now()}`,
-          startupId: startup.id,
-          startupName: startup.name,
-          startupLogo: startup.logo,
-          title: data.rolePost.title,
-          type: data.rolePost.type || 'Equity + Stipend',
-          equityRange: data.rolePost.equityRange || '1.5% - 3.0%',
-          stipendRange: data.rolePost.stipendRange || '$2,000 / milestone',
-          commitment: data.rolePost.commitment || '15-20 hrs/week',
-          skills: data.rolePost.skills || ['React', 'TypeScript'],
-          description: data.rolePost.description || 'Core contributor position',
-          responsibilities: data.rolePost.responsibilities || ['Own phase deliverables'],
-          idealCandidate: data.rolePost.idealCandidate || 'Energetic startup builder',
-          postedDate: new Date().toISOString().split('T')[0],
-          applicantCount: 0,
-          status: 'open',
-          partnership: { mode: 'pay_per_task', label: 'Pay per work / task', amountUsd: 150, unit: 'task', details: '', expectation: '' },
-        };
-        setGeneratedRoleDraft(draft);
-      }
+        startup,
+        targetRoleTitle: title,
+        roleRequirements: {
+          title,
+          skills: roleSkills,
+          experienceLevel: roleExperienceLevel,
+          weeklyHours: roleWeeklyHours,
+          workMode: roleWorkMode,
+          engagementDuration: roleEngagementDuration,
+          startTimeline: roleStartTimeline,
+          scope: roleScope.trim(),
+          successCriteria: roleSuccessCriteria.trim(),
+        },
+        partnership: rolePartnership,
+      });
+      if (!data?.rolePost) throw new Error('MornAI did not return a role description. Please try again.');
+
+      const label = partnershipOptions.find((option) => option.value === mode)?.label || rolePartnership.label;
+      const normalizedPartnership: RolePartnership = {
+        ...rolePartnership,
+        label,
+        currencyCode: rolePartnership.currencyCode || roleCurrency,
+        amount: cashPartnershipModes.includes(mode) ? amount : undefined,
+        amountUsd: cashPartnershipModes.includes(mode) ? convertLocalToUsd(amount, rolePartnership.currencyCode || roleCurrency, roleCurrencyRates) : undefined,
+        expectation: roleSuccessCriteria.trim(),
+      };
+      const amountLabel = cashPartnershipModes.includes(mode) && amount > 0
+        ? formatAnyCurrency(amount, normalizedPartnership.currencyCode || roleCurrency)
+        : '';
+      const percentageLabel = percentagePartnershipModes.includes(mode) && percentage > 0 ? percentage + '%' : '';
+      const rolePaymentSummary = [label, amountLabel, percentageLabel].filter(Boolean).join(' • ');
+      const draft: RolePost = {
+        id: `role-${startup.id}-${Date.now()}`,
+        startupId: startup.id,
+        startupName: startup.name,
+        startupLogo: startup.logo,
+        startupCoverImage: startup.coverImage,
+        title,
+        type: label,
+        equityRange: percentagePartnershipModes.includes(mode) ? (percentageLabel || 'Founder-defined') : 'Not applicable',
+        stipendRange: rolePaymentSummary || label,
+        commitment: roleWeeklyHours + ' / week • ' + roleWorkMode,
+        skills: roleSkills,
+        description: String(data.rolePost.description || '').trim(),
+        responsibilities: Array.isArray(data.rolePost.responsibilities) ? data.rolePost.responsibilities.filter((item: unknown) => typeof item === 'string').slice(0, 6) : [],
+        idealCandidate: String(data.rolePost.idealCandidate || (roleExperienceLevel + ' experience with ' + roleSkills.slice(0, 4).join(', '))).trim(),
+        experienceLevel: roleExperienceLevel,
+        weeklyHours: roleWeeklyHours,
+        workMode: roleWorkMode,
+        engagementDuration: roleEngagementDuration,
+        startTimeline: roleStartTimeline,
+        scope: roleScope.trim(),
+        successCriteria: roleSuccessCriteria.trim(),
+        postedDate: new Date().toISOString().split('T')[0],
+        applicantCount: 0,
+        status: 'open',
+        partnership: normalizedPartnership,
+      };
+
+      const updated: Startup = {
+        ...startup,
+        openRoles: [draft, ...(startup.openRoles || [])],
+      };
+      await onUpdateStartup(updated);
+      setGeneratedRoleDraft(draft);
+      setRolePublishNotice('Published to Network. This role is now attached to ' + startup.name + ' and visible in its open opportunities.');
+      setTargetRoleInput('');
+      setRoleSkillInput('');
+      setRoleSkills([]);
+      setRoleExperienceLevel('');
+      setRoleWeeklyHours('');
+      setRoleWorkMode('');
+      setRoleEngagementDuration('');
+      setRoleStartTimeline('');
+      setRoleScope('');
+      setRoleSuccessCriteria('');
+      setRolePartnership({
+        mode: 'pay_per_task',
+        label: 'Per task',
+        amount: 500,
+        currencyCode: roleCurrency,
+        unit: 'task',
+        details: '',
+        milestone: '',
+        expectation: '',
+      });
     } catch (err) {
-      console.error('Failed to generate role:', err);
+      console.error('Failed to generate and publish role:', err);
+      setRoleMakerError(err instanceof Error ? err.message : 'Could not generate and publish this role. Please try again.');
     } finally {
       setIsGeneratingRole(false);
     }
-  };
-
-  // Publish Draft Role to Startup Feed
-  const handlePublishRoleDraft = () => {
-    if (!generatedRoleDraft) return;
-    const updated = {
-      ...startup,
-      openRoles: [generatedRoleDraft, ...startup.openRoles],
-    };
-    onUpdateStartup(updated);
-    setGeneratedRoleDraft(null);
-    setTargetRoleInput('');
   };
 
   // 4. Automatically Delegate Tasks with AI
