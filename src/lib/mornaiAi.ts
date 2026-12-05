@@ -173,13 +173,31 @@ function generateLocalFallback<T = any>(endpoint: MornAIEndpoint, body: any): T 
         ],
       } as unknown as T;
 
-    case 'generate-role-post':
+    case 'generate-role-post': {
+      const brief = safeBody.roleRequirements || {};
+      const title = String(brief.title || safeBody.targetRoleTitle || 'Core Contributor').trim();
+      const skills = Array.isArray(brief.skills) ? brief.skills.filter((item: unknown) => typeof item === 'string').slice(0, 20) : [];
+      const scope = String(brief.scope || '').trim();
+      const success = String(brief.successCriteria || '').trim();
+      const experience = String(brief.experienceLevel || 'Not specified');
+      const hours = String(brief.weeklyHours || 'Not specified');
+      const workMode = String(brief.workMode || 'Not specified');
+      const duration = String(brief.engagementDuration || 'Not specified');
+      const start = String(brief.startTimeline || 'To be agreed');
       return {
-        title: 'Founding Engineer / Core Contributor',
-        description: 'Join our early-stage team as a core owner shaping the architecture, velocity, and product trajectory.',
-        responsibilities: ['Architect scalable systems', 'Ship customer-facing features rapidly', 'Drive product decisions'],
-        requirements: ['Strong ownership mindset', 'Experience in modern web frameworks', 'High delivery velocity'],
+        rolePost: {
+          title,
+          description: 'Join ' + startupName + ' as ' + title + '. You will own ' + (scope || 'a defined part of the startup roadmap') + '. This is a ' + workMode.toLowerCase() + ' opportunity for ' + experience.toLowerCase() + ' contributors, with ' + hours + ' each week for ' + duration.toLowerCase() + '.',
+          responsibilities: [
+            scope || 'Deliver the agreed role scope with the founder and team.',
+            success ? 'Work toward this success expectation: ' + success : 'Agree clear deliverables and review progress with the founder.',
+            'Coordinate with the startup team and begin ' + start.toLowerCase() + '.',
+          ],
+          idealCandidate: experience + ' experience with practical ability in ' + skills.slice(0, 6).join(', ') + '.',
+        },
+        local: true,
       } as unknown as T;
+    }
 
     case 'delegate-tasks':
       return {
@@ -217,7 +235,9 @@ export async function postMornAI<T = any>(endpoint: MornAIEndpoint, body: unknow
     // Website source generation has a bounded provider request; leave time for Render and JSON validation.
     const timeoutMs = endpoint === "website-generate"
       ? WEBSITE_GENERATION_CLIENT_TIMEOUT_MS
-      : base === RENDER_MORNAI_API ? 35_000 : 20_000;
+      : endpoint === "generate-role-post"
+        ? 14_000
+        : base === RENDER_MORNAI_API ? 35_000 : 20_000;
 
     try {
       const { response, raw } = await requestJson(url, body, timeoutMs);
@@ -281,8 +301,8 @@ export async function postMornAI<T = any>(endpoint: MornAIEndpoint, body: unknow
         : error instanceof Error
           ? error
           : new Error("MornAI AI server could not be reached.");
-      // Do not launch duplicate long-running website generations on alternate API bases.
-      if (aborted && endpoint === "website-generate") break;
+      // Do not launch duplicate long-running requests for expensive generation endpoints.
+      if (aborted && (endpoint === "website-generate" || endpoint === "generate-role-post")) break;
     }
   }
 
