@@ -8,8 +8,12 @@ import {
 } from "../src/components/mornaiSignals";
 import type { DailyTaskAction, MornaiPreferences } from "../src/components/mornaiSignals";
 
-const missions = (userId: string, date: string, role: "founder" | "employee" = "founder") =>
-  buildDailyTasks(userId, role, date);
+const missions = (
+  userId: string,
+  date: string,
+  role: "founder" | "employee" = "founder",
+  previousTaskIds: string[] = [],
+) => buildDailyTasks(userId, role, date, previousTaskIds);
 
 test("daily missions are stable per user and date, and always include workspace", () => {
   const first = missions("user-a", "2026-12-05");
