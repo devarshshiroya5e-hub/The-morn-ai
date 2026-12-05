@@ -31,7 +31,8 @@ import {
   X
 } from 'lucide-react';
 import { useBodyScrollLock } from '../lib/useBodyScrollLock';
-import { getMornaiStorage } from '../lib/firebase';
+import { auth, getMornaiStorage } from '../lib/firebase';
+import type { StorageReference } from 'firebase/storage';
 import { convertLocalToUsd, formatAnyCurrency, getCurrencyOptions, useLocalizedCurrency } from '../lib/currency';
 
 interface FounderWorkspaceProps {
@@ -69,6 +70,7 @@ export const FounderWorkspace: React.FC<FounderWorkspaceProps> = ({
   const [showWebsiteStudio, setShowWebsiteStudio] = useState(false);
   const [showStartupDetails, setShowStartupDetails] = useState(false);
   const [isUploadingBrandAsset, setIsUploadingBrandAsset] = useState(false);
+  const [brandAssetProgress, setBrandAssetProgress] = useState(0);
   const [brandAssetMessage, setBrandAssetMessage] = useState('');
   const [brandAssetError, setBrandAssetError] = useState('');
   const startupLogoInputRef = useRef<HTMLInputElement>(null);
@@ -81,31 +83,116 @@ export const FounderWorkspace: React.FC<FounderWorkspaceProps> = ({
 
   const handleStartupBrandImageUpload = async (file: File | undefined, imageKind: 'logo' | 'wallpaper') => {
     if (!file) return;
-    const supportedTypes = ['image/png', 'image/jpeg', 'image/webp'];
-    if (!supportedTypes.includes(file.type)) {
+    const mimeByExtension: Record<string, string> = {
+      png: 'image/png',
+      jpg: 'image/jpeg',
+      jpeg: 'image/jpeg',
+      webp: 'image/webp',
+    };
+    const extension = file.name.split('.').pop()?.toLowerCase() || '';
+    const mimeType = ['image/png', 'image/jpeg', 'image/webp'].includes(file.type)
+      ? file.type
+      : mimeByExtension[extension];
+
+    if (!mimeType) {
       setBrandAssetError('Choose a PNG, JPG or WebP image.');
       setBrandAssetMessage('');
       return;
     }
-    if (file.size > 10 * 1024 * 1024) {
-      setBrandAssetError('The image must be 10 MB or smaller.');
+    if (!file.size || file.size > 10 * 1024 * 1024) {
+      setBrandAssetError('The image must be greater than 0 bytes and no larger than 10 MB.');
+      setBrandAssetMessage('');
+      return;
+    }
+    if (startup.founderId !== currentUser.id) {
+      setBrandAssetError('Only this startup’s founder can change its logo or wallpaper.');
       setBrandAssetMessage('');
       return;
     }
 
     setIsUploadingBrandAsset(true);
+    setBrandAssetProgress(0);
     setBrandAssetError('');
-    setBrandAssetMessage(imageKind === 'logo' ? 'Uploading startup logo…' : 'Uploading startup wallpaper…');
+    setBrandAssetMessage(imageKind === 'logo' ? 'Preparing startup logo…' : 'Preparing startup wallpaper…');
+
+    let uploadedObject: StorageReference | null = null;
+    let storageSdk: typeof import('firebase/storage') | null = null;
+
     try {
-      const [storage, storageSdk] = await Promise.all([
+      await auth.authStateReady();
+      if (!auth.currentUser || auth.currentUser.uid !== currentUser.id) {
+        throw new Error('Your sign-in session is not ready. Refresh the page and try again.');
+      }
+
+      const [storage, sdk] = await Promise.all([
         getMornaiStorage(),
         import('firebase/storage'),
       ]);
-      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '').slice(-80) || (imageKind + '.webp');
-      const fileRef = storageSdk.ref(storage, 'startups/' + startup.id + '/' + imageKind + '-' + Date.now() + '-' + safeName);
-      await storageSdk.uploadBytes(fileRef, file, { contentType: file.type });
-      const downloadUrl = await storageSdk.getDownloadURL(fileRef);
+      storageSdk = sdk;
 
+      // Resize large images and encode them as WebP before upload. Transparency is
+      // retained, and the original file remains the fallback if WebP is larger.
+      let uploadBlob: Blob = file;
+      let uploadMimeType = mimeType;
+      let uploadExtension = extension || (mimeType === 'image/png' ? 'png' : mimeType === 'image/jpeg' ? 'jpg' : 'webp');
+
+      if (typeof createImageBitmap === 'function' && (file.size > 900 * 1024)) {
+        try {
+          const bitmap = await createImageBitmap(file);
+          try {
+            const maxDimension = imageKind === 'logo' ? 1400 : 2000;
+            const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
+            if (scale < 1 || file.size > 900 * 1024) {
+              const canvas = document.createElement('canvas');
+              canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+              canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+              const context = canvas.getContext('2d');
+              if (context) {
+                context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+                const optimized = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', 0.84));
+                if (optimized && optimized.size > 0 && optimized.size < file.size && optimized.size <= 10 * 1024 * 1024) {
+                  uploadBlob = optimized;
+                  uploadMimeType = 'image/webp';
+                  uploadExtension = 'webp';
+                }
+              }
+            }
+          } finally {
+            bitmap.close();
+          }
+        } catch (optimizationError) {
+          // Some mobile browsers cannot decode a selected image with createImageBitmap.
+          // Keep the original supported file and continue with the resumable upload.
+          console.warn('Image optimization skipped; uploading original file:', optimizationError);
+        }
+      }
+
+      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '').replace(/\.[^.]+$/, '').slice(-64) || imageKind;
+      const storagePath = `startups/${startup.id}/brand/${imageKind}-${Date.now()}-${safeName}.${uploadExtension}`;
+      const fileRef = sdk.ref(storage, storagePath);
+      const uploadTask = sdk.uploadBytesResumable(fileRef, uploadBlob, {
+        contentType: uploadMimeType,
+        cacheControl: 'public,max-age=31536000,immutable',
+      });
+
+      setBrandAssetMessage(imageKind === 'logo' ? 'Uploading startup logo…' : 'Uploading startup wallpaper…');
+      await new Promise<void>((resolve, reject) => {
+        uploadTask.on(
+          'state_changed',
+          (snapshot) => {
+            const progress = snapshot.totalBytes > 0
+              ? Math.min(100, Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 100))
+              : 0;
+            setBrandAssetProgress(progress);
+            setBrandAssetMessage(`Uploading ${imageKind} · ${progress}%`);
+          },
+          reject,
+          resolve,
+        );
+      });
+
+      uploadedObject = uploadTask.snapshot.ref;
+      const downloadUrl = await sdk.getDownloadURL(uploadedObject);
       const updated: Startup = {
         ...startup,
         ...(imageKind === 'logo' ? { logo: downloadUrl } : { coverImage: downloadUrl }),
@@ -114,14 +201,37 @@ export const FounderWorkspace: React.FC<FounderWorkspaceProps> = ({
           ...(imageKind === 'logo' ? { startupLogo: downloadUrl } : { startupCoverImage: downloadUrl }),
         })),
       };
+
+      // Persist the URL through the same startup update pipeline so workspace,
+      // public listing and role cards all change together.
       await onUpdateStartup(updated);
+      setBrandAssetProgress(100);
       setBrandAssetMessage(imageKind === 'logo' ? 'Startup logo updated.' : 'Startup wallpaper updated.');
     } catch (error) {
+      if (uploadedObject && storageSdk) {
+        await storageSdk.deleteObject(uploadedObject).catch(() => undefined);
+      }
+
       console.error('Startup brand image update failed:', error);
-      setBrandAssetError(error instanceof Error ? error.message : 'Could not update this startup image. Please try again.');
+      const code = error && typeof error === 'object' && 'code' in error
+        ? String((error as { code?: unknown }).code || '')
+        : '';
+      const message = code === 'storage/unauthorized'
+        ? 'Firebase Storage denied this upload. The deployed Storage rules or startup-owner record do not authorize this account.'
+        : code === 'storage/bucket-not-found'
+          ? 'The Firebase Storage bucket for MornAI was not found. Check the project Storage bucket configuration.'
+          : code === 'storage/retry-limit-exceeded' || code === 'unavailable'
+            ? 'The upload stopped because of a network problem. Check your connection and retry.'
+            : code === 'permission-denied'
+              ? 'Firebase denied saving the startup image URL. Confirm this account owns the selected startup.'
+              : error instanceof Error
+                ? error.message
+                : 'Could not update this startup image. Please try again.';
+      setBrandAssetError(code ? `${message} (${code})` : message);
       setBrandAssetMessage('');
     } finally {
       setIsUploadingBrandAsset(false);
+      setBrandAssetProgress(0);
     }
   };
 
@@ -714,7 +824,14 @@ export const FounderWorkspace: React.FC<FounderWorkspaceProps> = ({
             <FileText className="h-4 w-4" /> Details
           </button>
           <span className="text-[9px] font-medium text-slate-400">PNG, JPG or WebP · maximum 10 MB per image</span>
-          {isUploadingBrandAsset && <span className="text-[10px] font-bold text-violet-700">Uploading image…</span>}
+          {isUploadingBrandAsset && (
+            <div className="flex min-w-[150px] items-center gap-2" role="status" aria-live="polite">
+              <div className="h-1.5 w-20 overflow-hidden rounded-full bg-violet-100">
+                <div className="h-full rounded-full bg-violet-600 transition-[width] duration-150" style={{ width: `${brandAssetProgress}%` }} />
+              </div>
+              <span className="text-[10px] font-bold text-violet-700">{brandAssetProgress}%</span>
+            </div>
+          )}
           {brandAssetMessage && <span role="status" className="text-[10px] font-semibold text-emerald-700">{brandAssetMessage}</span>}
           {brandAssetError && <span role="alert" className="text-[10px] font-semibold text-rose-600">{brandAssetError}</span>}
         </div>

@@ -21,7 +21,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { Appointment, ConnectionRequest, Startup, User } from '../types';
-import { buildMornaiNotifications, formatRelativeDate, scoreStartupForTalent, scoreTalentForStartup } from './mornaiSignals';
+import { buildMornaiNotifications, DailyTask, DailyTaskAction, formatRelativeDate, scoreStartupForTalent, scoreTalentForStartup } from './mornaiSignals';
 import { postMornAI } from '../lib/mornaiAi';
 
 interface HomeDashboardProps {
@@ -35,9 +35,10 @@ interface HomeDashboardProps {
   followedStartupIds: string[];
   dailyStreak: number;
   dailyActionsCompleted: number;
+  dailyTasks: DailyTask[];
+  completedDailyTaskIds: string[];
+  onOpenDailyTask: (action: DailyTaskAction) => void;
   onOpenNetwork: (tab?: 'people' | 'startups' | 'opportunities') => void;
-  onOpenWorkspace: () => void;
-  onOpenMessages: () => void;
   onOpenNotifications: () => void;
   onOpenAiDrawer: () => void;
   onOpenPricing: () => void;
@@ -56,9 +57,10 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
   followedStartupIds,
   dailyStreak,
   dailyActionsCompleted,
+  dailyTasks,
+  completedDailyTaskIds,
+  onOpenDailyTask,
   onOpenNetwork,
-  onOpenWorkspace,
-  onOpenMessages,
   onOpenNotifications,
   onOpenAiDrawer,
   onOpenPricing,
@@ -337,7 +339,7 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
           <div className="min-w-0">
             <p className="text-[9px] font-black uppercase tracking-[.15em] text-amber-600">Daily operating loop</p>
             <p className="mt-1 text-sm font-black text-slate-950">{dailyStreak > 0 ? dailyStreak + ' day active streak' : 'Start your first active day'}</p>
-            <p className="mt-0.5 text-[10px] leading-5 text-slate-500">Do 3 useful things and tomorrow's MornAI home becomes more relevant.</p>
+            <p className="mt-0.5 text-[10px] leading-5 text-slate-500">Complete all three missions to earn today's streak. Opening the destination directly also counts.</p>
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-3">
@@ -507,9 +509,35 @@ export const HomeDashboard: React.FC<HomeDashboardProps> = ({
           </div>
 
           <div className="mt-4 grid gap-2">
-            <button type="button" onClick={onOpenWorkspace} className="mornai-home-action"><Rocket className="h-4 w-4 text-violet-600" /> Open workspace <ArrowRight className="ml-auto h-3.5 w-3.5 text-slate-300" /></button>
-            <button type="button" onClick={onOpenMessages} className="mornai-home-action"><MessageCircle className="h-4 w-4 text-sky-600" /> Continue conversations <ArrowRight className="ml-auto h-3.5 w-3.5 text-slate-300" /></button>
-            <button type="button" onClick={onOpenAiDrawer} className="mornai-home-action"><Sparkles className="h-4 w-4 text-amber-500" /> Ask MornAI what to do next <ArrowRight className="ml-auto h-3.5 w-3.5 text-slate-300" /></button>
+            {dailyTasks.map((task) => {
+              const completed = completedDailyTaskIds.includes(task.id);
+              const TaskIcon = {
+                workspace: Rocket,
+                network: Network,
+                messages: MessageCircle,
+                ai: Sparkles,
+                appointments: Clock3,
+                profile: Users,
+              }[task.id];
+              return (
+                <button
+                  key={task.id}
+                  type="button"
+                  onClick={() => onOpenDailyTask(task.id)}
+                  aria-label={task.title + (completed ? ', completed' : '')}
+                  className="mornai-home-action flex items-center gap-3 text-left"
+                >
+                  <TaskIcon className={"h-4 w-4 shrink-0 " + (completed ? "text-emerald-600" : "text-violet-600")} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[11px] font-extrabold text-slate-800">{task.title}</span>
+                    <span className="mt-0.5 block text-[10px] font-medium leading-4 text-slate-500">{task.description}</span>
+                  </span>
+                  {completed
+                    ? <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                    : <ArrowRight className="h-3.5 w-3.5 shrink-0 text-slate-300" />}
+                </button>
+              );
+            })}
           </div>
         </section>
       </div>

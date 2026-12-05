@@ -20,6 +20,18 @@ export interface MornaiPreferences {
   dailyStreak?: number;
   lastActiveDate?: string;
   dailyActionsCompleted?: number;
+  dailyTaskDate?: string;
+  dailyTaskIds?: string[];
+  completedDailyTaskIds?: string[];
+  lastStreakDate?: string;
+}
+
+export type DailyTaskAction = 'workspace' | 'network' | 'messages' | 'ai' | 'appointments' | 'profile';
+
+export interface DailyTask {
+  id: DailyTaskAction;
+  title: string;
+  description: string;
 }
 
 export const normalizePreferences = (raw: unknown): MornaiPreferences => {
@@ -34,6 +46,10 @@ export const normalizePreferences = (raw: unknown): MornaiPreferences => {
     dailyStreak: typeof value.dailyStreak === 'number' ? value.dailyStreak : 0,
     lastActiveDate: typeof value.lastActiveDate === 'string' ? value.lastActiveDate : undefined,
     dailyActionsCompleted: typeof value.dailyActionsCompleted === 'number' ? value.dailyActionsCompleted : 0,
+    dailyTaskDate: typeof value.dailyTaskDate === 'string' ? value.dailyTaskDate : undefined,
+    dailyTaskIds: Array.isArray(value.dailyTaskIds) ? value.dailyTaskIds.filter((id): id is string => typeof id === 'string') : [],
+    completedDailyTaskIds: Array.isArray(value.completedDailyTaskIds) ? value.completedDailyTaskIds.filter((id): id is string => typeof id === 'string') : [],
+    lastStreakDate: typeof value.lastStreakDate === 'string' ? value.lastStreakDate : undefined,
   };
 };
 
@@ -233,19 +249,221 @@ export const dateKey = (date = new Date()) => {
   return `${year}-${month}-${day}`;
 };
 
+const dailyTaskCatalog: Record<User['role'], Array<{
+  id: DailyTaskAction;
+  titles: string[];
+  descriptions: string[];
+}>> = {
+  founder: [
+    {
+      id: 'workspace',
+      titles: ['Review startup execution', 'Check your current sprint', 'Inspect team progress'],
+      descriptions: ['Open your workspace and review the roadmap, open roles, or team progress.', 'Check the next milestone and identify anything blocking delivery.', 'Review the work moving across your startup today.'],
+    },
+    {
+      id: 'network',
+      titles: ['Find one useful contributor', 'Review your best-fit people', 'Strengthen your startup network'],
+      descriptions: ['Open the people network and inspect contributors who fit your startup.', 'Review a few high-fit profiles before your next hiring decision.', 'Look for one person who could remove a current bottleneck.'],
+    },
+    {
+      id: 'messages',
+      titles: ['Continue a founder conversation', 'Clear one important conversation', 'Reconnect with your network'],
+      descriptions: ['Open your inbox and continue a useful startup conversation.', 'Review your active messages and reply where a decision is waiting.', 'Continue one conversation that could move a collaboration forward.'],
+    },
+    {
+      id: 'ai',
+      titles: ['Pressure-test a startup decision', 'Ask MornAI for a sharper next step', 'Challenge your current strategy'],
+      descriptions: ['Open AI Co-Founder and examine one decision in your startup context.', 'Use MornAI to turn a current bottleneck into a concrete next action.', 'Ask AI Co-Founder to challenge one assumption behind your plan.'],
+    },
+    {
+      id: 'appointments',
+      titles: ['Review your founder syncs', 'Check upcoming conversations', 'Keep your meetings moving'],
+      descriptions: ['Open appointments and review pending or upcoming founder syncs.', 'Check whether any meeting request needs a response.', 'Review your next conversations and prepare for the most important one.'],
+    },
+    {
+      id: 'profile',
+      titles: ['Review your founder profile', 'Check your public startup identity', 'Strengthen your founder presence'],
+      descriptions: ['Open your profile and check that your founder details are current.', 'Review how your experience and startup story appear to contributors.', 'Check your public profile for one detail that needs an update.'],
+    },
+  ],
+  employee: [
+    {
+      id: 'workspace',
+      titles: ['Review your active work', 'Check your contribution workspace', 'Plan your next deliverable'],
+      descriptions: ['Open your workspace and review the work connected to your startup.', 'Check your active contribution and the next deliverable.', 'Review your current work so the next step is clear.'],
+    },
+    {
+      id: 'network',
+      titles: ['Explore one strong opportunity', 'Review your best-fit startups', 'Find a team worth approaching'],
+      descriptions: ['Open the network and inspect opportunities that match your skills.', 'Review startup teams where your experience could be useful.', 'Explore one high-fit opportunity before reaching out.'],
+    },
+    {
+      id: 'messages',
+      titles: ['Continue a founder conversation', 'Reply to one useful message', 'Reconnect with a startup team'],
+      descriptions: ['Open your inbox and continue a useful founder conversation.', 'Review your active messages and reply where a decision is waiting.', 'Continue one conversation that could move a collaboration forward.'],
+    },
+    {
+      id: 'ai',
+      titles: ['Plan your next contribution with AI', 'Ask MornAI how to improve your fit', 'Turn a work goal into next steps'],
+      descriptions: ['Open MornAI and map one practical step for your next contribution.', 'Use MornAI to sharpen how you approach a startup opportunity.', 'Ask MornAI to break one professional goal into a concrete next action.'],
+    },
+    {
+      id: 'appointments',
+      titles: ['Review your founder syncs', 'Check upcoming conversations', 'Prepare for your next meeting'],
+      descriptions: ['Open appointments and review pending or upcoming founder syncs.', 'Check whether any meeting request needs a response.', 'Review your next founder conversation and prepare one useful question.'],
+    },
+    {
+      id: 'profile',
+      titles: ['Review your skills profile', 'Check your proof of work', 'Strengthen your contributor profile'],
+      descriptions: ['Open your profile and check that your skills and experience are current.', 'Review your public profile for one missing proof point.', 'Check whether your availability and skills reflect the work you want.'],
+    },
+  ],
+};
+
+const hashDailySeed = (value: string) => {
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+};
+
+export const buildDailyTasks = (
+  userId: string,
+  role: User['role'],
+  date: string,
+  previousTaskIds: string[] = [],
+): DailyTask[] => {
+  const catalog = dailyTaskCatalog[role] || dailyTaskCatalog.employee;
+  const workspaceTask = catalog.find((task) => task.id === 'workspace');
+  if (!workspaceTask) return [];
+
+  // A seeded shuffle makes today's two rotating missions stable for this user,
+  // while changing the combination across users and calendar days.
+  const candidates = catalog.filter((task) => task.id !== 'workspace');
+  let seed = hashDailySeed(`${userId}|${date}`);
+  for (let index = candidates.length - 1; index > 0; index -= 1) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    const target = seed % (index + 1);
+    [candidates[index], candidates[target]] = [candidates[target], candidates[index]];
+  }
+
+  const selected = [workspaceTask, ...candidates.slice(0, 2)];
+  const previousRotatingIds = previousTaskIds.filter((id) => id !== 'workspace').sort();
+  const selectedRotatingIds = selected.slice(1).map((task) => task.id).sort();
+  const repeatedSet = previousRotatingIds.length === 2
+    && previousRotatingIds[0] === selectedRotatingIds[0]
+    && previousRotatingIds[1] === selectedRotatingIds[1];
+
+  if (repeatedSet) {
+    const replacement = candidates.find((task) =>
+      !selected.some((chosen) => chosen.id === task.id)
+      && !previousRotatingIds.includes(task.id),
+    );
+    if (replacement) selected[2] = replacement;
+  }
+
+  return selected.map((task) => {
+    const titleIndex = hashDailySeed(`${userId}|${date}|${task.id}|title`) % task.titles.length;
+    const descriptionIndex = hashDailySeed(`${userId}|${date}|${task.id}|description`) % task.descriptions.length;
+    return {
+      id: task.id,
+      title: task.titles[titleIndex],
+      description: task.descriptions[descriptionIndex],
+    };
+  });
+};
+
+export const ensureDailyTasks = (
+  preferences: MornaiPreferences,
+  userId: string,
+  role: User['role'],
+  date: string,
+): MornaiPreferences => {
+  const validIds = (preferences.dailyTaskIds || []).filter((id): id is DailyTaskAction =>
+    dailyTaskCatalog[role].some((task) => task.id === id),
+  );
+  if (preferences.dailyTaskDate === date && validIds.length === 3 && new Set(validIds).size === 3) {
+    return preferences;
+  }
+
+  const tasks = buildDailyTasks(userId, role, date, preferences.dailyTaskIds || []);
+  return {
+    ...preferences,
+    dailyTaskDate: date,
+    dailyTaskIds: tasks.map((task) => task.id),
+    completedDailyTaskIds: [],
+    dailyActionsCompleted: 0,
+  };
+};
+
+export const getDailyTasks = (
+  preferences: MornaiPreferences,
+  userId: string,
+  role: User['role'],
+  date: string,
+): DailyTask[] => {
+  const ready = ensureDailyTasks(preferences, userId, role, date);
+  const catalog = dailyTaskCatalog[role] || dailyTaskCatalog.employee;
+  const byId = new Map(catalog.map((task) => {
+    const titleIndex = hashDailySeed(`${userId}|${date}|${task.id}|title`) % task.titles.length;
+    const descriptionIndex = hashDailySeed(`${userId}|${date}|${task.id}|description`) % task.descriptions.length;
+    return [task.id, {
+      id: task.id,
+      title: task.titles[titleIndex],
+      description: task.descriptions[descriptionIndex],
+    } as DailyTask];
+  }));
+  return (ready.dailyTaskIds || [])
+    .map((id) => byId.get(id as DailyTaskAction))
+    .filter((task): task is DailyTask => Boolean(task));
+};
+
+const previousDateKey = (date: string) => {
+  const [year, month, day] = date.split('-').map(Number);
+  return dateKey(new Date(year, month - 1, day - 1, 12, 0, 0));
+};
+
+export const completeDailyTaskState = (
+  preferences: MornaiPreferences,
+  action: DailyTaskAction,
+  date: string,
+): MornaiPreferences => {
+  if (preferences.dailyTaskDate !== date || !(preferences.dailyTaskIds || []).includes(action)) {
+    return preferences;
+  }
+
+  const completed = preferences.completedDailyTaskIds || [];
+  if (completed.includes(action)) return preferences;
+
+  const nextCompleted = [...completed, action];
+  const allDone = nextCompleted.length >= (preferences.dailyTaskIds || []).length;
+  let dailyStreak = preferences.dailyStreak || 0;
+  let lastStreakDate = preferences.lastStreakDate;
+
+  if (allDone && lastStreakDate !== date) {
+    dailyStreak = lastStreakDate === previousDateKey(date) ? dailyStreak + 1 : 1;
+    lastStreakDate = date;
+  }
+
+  return {
+    ...preferences,
+    completedDailyTaskIds: nextCompleted,
+    dailyActionsCompleted: nextCompleted.length,
+    dailyStreak,
+    lastStreakDate,
+  };
+};
+
 export const nextDailyState = (preferences: MornaiPreferences) => {
   const today = dateKey();
   if (preferences.lastActiveDate === today) return preferences;
 
-  const previous = preferences.lastActiveDate ? new Date(`${preferences.lastActiveDate}T12:00:00`) : null;
-  const now = new Date();
-  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 12, 0, 0);
-  const continuesStreak = previous && dateKey(yesterday) === preferences.lastActiveDate;
-
+  // A visit records activity only. A streak is earned by completing all three
+  // assigned missions, not by merely opening the app or clicking a dashboard tile.
   return {
     ...preferences,
     lastActiveDate: today,
-    dailyStreak: continuesStreak ? (preferences.dailyStreak || 0) + 1 : 1,
-    dailyActionsCompleted: 0,
   };
 };
