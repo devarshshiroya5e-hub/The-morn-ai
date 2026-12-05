@@ -318,7 +318,7 @@ export const FounderWorkspace: React.FC<FounderWorkspaceProps> = ({
         startupCoverImage: startup.coverImage,
         title,
         type: label,
-        equityRange: percentagePartnershipModes.includes(mode) ? (percentageLabel || 'Founder-defined') : 'Not applicable',
+        equityRange: ['equity', 'equity_plus_cash'].includes(mode) ? (percentageLabel || 'Founder-defined') : 'Not applicable',
         stipendRange: rolePaymentSummary || label,
         commitment: roleWeeklyHours + ' / week • ' + roleWorkMode,
         skills: roleSkills,
@@ -1124,7 +1124,7 @@ export const FounderWorkspace: React.FC<FounderWorkspaceProps> = ({
                 </label>
                 <div className="mt-3 rounded-xl border border-violet-100 bg-white px-3 py-2.5 text-[10px] leading-5 text-slate-600">
                   <b className="text-slate-800">Selected offer:</b> {partnershipOptions.find((option) => option.value === rolePartnership.mode)?.label || rolePartnership.label}
-                  {rolePartnership.amount ? ' • ' + formatAnyCurrency(rolePartnership.amount, rolePartnership.currencyCode || roleCurrency) : ''}
+                  {cashPartnershipModes.includes(rolePartnership.mode) && rolePartnership.amount ? ' • ' + formatAnyCurrency(rolePartnership.amount, rolePartnership.currencyCode || roleCurrency) : ''}
                   {rolePartnership.equityPercent ? ' • ' + rolePartnership.equityPercent + '%' : ''}
                   {rolePartnership.shareSplit ? ' • ' + rolePartnership.shareSplit : ''}
                 </div>
