@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { postMornAI } from '../lib/mornaiAi';
 import { Startup, User, TaskItem, StartupHistoryLog, RolePost, RolePartnership, Appointment, PredictiveInsights, PartnershipMode } from '../types';
@@ -31,6 +31,7 @@ import {
   X
 } from 'lucide-react';
 import { useBodyScrollLock } from '../lib/useBodyScrollLock';
+import { getMornaiStorage } from '../lib/firebase';
 import { convertLocalToUsd, formatAnyCurrency, getCurrencyOptions, useLocalizedCurrency } from '../lib/currency';
 
 interface FounderWorkspaceProps {
@@ -40,7 +41,7 @@ interface FounderWorkspaceProps {
   currentUser: User;
   allTalents: User[];
   appointments: Appointment[];
-  onUpdateStartup: (updated: Startup) => void;
+  onUpdateStartup: (updated: Startup) => Promise<void> | void;
   onUpdateAppointmentStatus: (appointmentId: string, status: 'confirmed' | 'completed' | 'cancelled') => void;
   onOpenAiDrawer: () => void;
 }
@@ -66,11 +67,76 @@ export const FounderWorkspace: React.FC<FounderWorkspaceProps> = ({
   const [predictiveData, setPredictiveData] = useState<PredictiveInsights | null>(null);
 
   const [showWebsiteStudio, setShowWebsiteStudio] = useState(false);
+  const [showStartupDetails, setShowStartupDetails] = useState(false);
+  const [isUploadingBrandAsset, setIsUploadingBrandAsset] = useState(false);
+  const [brandAssetMessage, setBrandAssetMessage] = useState('');
+  const [brandAssetError, setBrandAssetError] = useState('');
+  const startupLogoInputRef = useRef<HTMLInputElement>(null);
+  const startupWallpaperInputRef = useRef<HTMLInputElement>(null);
   const [websitePrompt, setWebsitePrompt] = useState('');
   const [websiteImagePreview, setWebsiteImagePreview] = useState('');
   const [websitePreviewMode, setWebsitePreviewMode] = useState<'desktop' | 'mobile'>('desktop');
   const [isGeneratingWebsite, setIsGeneratingWebsite] = useState(false);
   const [websiteBlueprint, setWebsiteBlueprint] = useState<{ title: string; tagline: string; pages: string[]; sections: string[]; visualDirection: string } | null>(null);
+
+  const handleStartupBrandImageUpload = async (file: File | undefined, imageKind: 'logo' | 'wallpaper') => {
+    if (!file) return;
+    const supportedTypes = ['image/png', 'image/jpeg', 'image/webp'];
+    if (!supportedTypes.includes(file.type)) {
+      setBrandAssetError('Choose a PNG, JPG or WebP image.');
+      setBrandAssetMessage('');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setBrandAssetError('The image must be 10 MB or smaller.');
+      setBrandAssetMessage('');
+      return;
+    }
+
+    setIsUploadingBrandAsset(true);
+    setBrandAssetError('');
+    setBrandAssetMessage(imageKind === 'logo' ? 'Uploading startup logo…' : 'Uploading startup wallpaper…');
+    try {
+      const [storage, storageSdk] = await Promise.all([
+        getMornaiStorage(),
+        import('firebase/storage'),
+      ]);
+      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '').slice(-80) || (imageKind + '.webp');
+      const fileRef = storageSdk.ref(storage, 'startups/' + startup.id + '/' + imageKind + '-' + Date.now() + '-' + safeName);
+      await storageSdk.uploadBytes(fileRef, file, { contentType: file.type });
+      const downloadUrl = await storageSdk.getDownloadURL(fileRef);
+
+      const updated: Startup = {
+        ...startup,
+        ...(imageKind === 'logo' ? { logo: downloadUrl } : { coverImage: downloadUrl }),
+        openRoles: (startup.openRoles || []).map((role) => ({
+          ...role,
+          ...(imageKind === 'logo' ? { startupLogo: downloadUrl } : { startupCoverImage: downloadUrl }),
+        })),
+      };
+      await onUpdateStartup(updated);
+      setBrandAssetMessage(imageKind === 'logo' ? 'Startup logo updated.' : 'Startup wallpaper updated.');
+    } catch (error) {
+      console.error('Startup brand image update failed:', error);
+      setBrandAssetError(error instanceof Error ? error.message : 'Could not update this startup image. Please try again.');
+      setBrandAssetMessage('');
+    } finally {
+      setIsUploadingBrandAsset(false);
+    }
+  };
+
+  const handleSaveStartupDetails = async (updatedStartup: Startup) => {
+    await onUpdateStartup({
+      ...updatedStartup,
+      openRoles: (startup.openRoles || []).map((role) => ({
+        ...role,
+        startupName: updatedStartup.name,
+        startupLogo: updatedStartup.logo,
+        startupCoverImage: updatedStartup.coverImage,
+      })),
+    });
+    setShowStartupDetails(false);
+  };
 
   const handleGenerateWebsiteConcept = async () => {
     if (!websitePrompt.trim() && !startup.pitch && !startup.tagline) return;
@@ -99,7 +165,7 @@ export const FounderWorkspace: React.FC<FounderWorkspaceProps> = ({
   const [newLogDesc, setNewLogDesc] = useState('');
   const [newLogImpact, setNewLogImpact] = useState('');
   const [showAddLogModal, setShowAddLogModal] = useState(false);
-  useBodyScrollLock(showAddLogModal);
+  useBodyScrollLock(showAddLogModal || showStartupDetails);
 
   // AI Role Maker state
   const [targetRoleInput, setTargetRoleInput] = useState('');
@@ -283,8 +349,33 @@ export const FounderWorkspace: React.FC<FounderWorkspaceProps> = ({
     setRoleMakerError('');
     setRolePublishNotice('');
     try {
+      // Keep this API payload deliberately small. The full startup object includes
+      // history logs, tasks and other data that can exceed the server's JSON limit.
+      const startupAiContext = {
+        id: startup.id,
+        name: startup.name,
+        tagline: startup.tagline,
+        industry: startup.industry,
+        stage: startup.stage,
+        pitch: startup.pitch,
+        problem: startup.problem,
+        solution: startup.solution,
+        targetCustomer: startup.targetCustomer,
+        businessModel: startup.businessModel,
+        tractionDetails: startup.tractionDetails,
+        competitiveAdvantage: startup.competitiveAdvantage,
+        foundingStory: startup.foundingStory,
+        vision: startup.vision,
+        currentChallenges: startup.currentChallenges,
+        techStack: (startup.techStack || []).slice(0, 16),
+        website: startup.website,
+        location: startup.location,
+        coverImage: startup.coverImage,
+        logo: startup.logo,
+        roadmap: (startup.roadmap || []).slice(0, 3).map((item) => ({ title: item.title, description: item.description })),
+      };
       const data = await postMornAI<any>('generate-role-post', {
-        startup,
+        startup: startupAiContext,
         targetRoleTitle: title,
         roleRequirements: {
           title,
@@ -299,7 +390,13 @@ export const FounderWorkspace: React.FC<FounderWorkspaceProps> = ({
         },
         partnership: rolePartnership,
       });
-      if (!data?.rolePost) throw new Error('MornAI did not return a role description. Please try again.');
+      const fallbackDescription = 'Join ' + startup.name + ' as ' + title + '. You will own ' + roleScope.trim() + '. This is a ' + roleWorkMode.toLowerCase() + ' opportunity for ' + roleExperienceLevel.toLowerCase() + ' contributors, with ' + roleWeeklyHours + ' each week.';
+      const roleCopy = data?.rolePost || {
+        title,
+        description: fallbackDescription,
+        responsibilities: [roleScope.trim(), 'Success expectation: ' + roleSuccessCriteria.trim(), 'Begin ' + roleStartTimeline.toLowerCase() + ' for ' + roleEngagementDuration.toLowerCase() + '.'],
+        idealCandidate: roleExperienceLevel + ' experience with ' + roleSkills.slice(0, 6).join(', ') + '.',
+      };
 
       const label = partnershipOptions.find((option) => option.value === mode)?.label || rolePartnership.label;
       const normalizedPartnership: RolePartnership = {
@@ -327,9 +424,11 @@ export const FounderWorkspace: React.FC<FounderWorkspaceProps> = ({
         stipendRange: rolePaymentSummary || label,
         commitment: roleWeeklyHours + ' / week • ' + roleWorkMode,
         skills: roleSkills,
-        description: String(data.rolePost.description || '').trim(),
-        responsibilities: Array.isArray(data.rolePost.responsibilities) ? data.rolePost.responsibilities.filter((item: unknown) => typeof item === 'string').slice(0, 6) : [],
-        idealCandidate: String(data.rolePost.idealCandidate || (roleExperienceLevel + ' experience with ' + roleSkills.slice(0, 4).join(', '))).trim(),
+        description: String(roleCopy.description || fallbackDescription).trim(),
+        responsibilities: Array.isArray(roleCopy.responsibilities) && roleCopy.responsibilities.length
+          ? roleCopy.responsibilities.filter((item: unknown) => typeof item === 'string').slice(0, 6)
+          : [roleScope.trim(), 'Success expectation: ' + roleSuccessCriteria.trim()],
+        idealCandidate: String(roleCopy.idealCandidate || (roleExperienceLevel + ' experience with ' + roleSkills.slice(0, 6).join(', '))).trim(),
         experienceLevel: roleExperienceLevel,
         weeklyHours: roleWeeklyHours,
         workMode: roleWorkMode,
@@ -349,7 +448,9 @@ export const FounderWorkspace: React.FC<FounderWorkspaceProps> = ({
       };
       await onUpdateStartup(updated);
       setGeneratedRoleDraft(draft);
-      setRolePublishNotice('Published to Network. This role is now attached to ' + startup.name + ' and visible in its open opportunities.');
+      setRolePublishNotice(data?.local
+        ? 'Published to Network using MornAI’s fast backup writer. Every requirement and offer you selected is saved with the role.'
+        : 'Published to Network. Every requirement and offer you selected is saved with the role.');
       setTargetRoleInput('');
       setRoleSkillInput('');
       setRoleSkills([]);
@@ -564,6 +665,58 @@ export const FounderWorkspace: React.FC<FounderWorkspaceProps> = ({
 
           </div>
 
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
+          <input
+            ref={startupLogoInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            className="hidden"
+            onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              void handleStartupBrandImageUpload(file, 'logo');
+              event.currentTarget.value = '';
+            }}
+          />
+          <input
+            ref={startupWallpaperInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            className="hidden"
+            onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              void handleStartupBrandImageUpload(file, 'wallpaper');
+              event.currentTarget.value = '';
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => startupLogoInputRef.current?.click()}
+            disabled={isUploadingBrandAsset}
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[11px] font-extrabold text-slate-700 shadow-sm transition hover:border-violet-200 hover:bg-violet-50 disabled:opacity-50"
+          >
+            <ImagePlus className="h-4 w-4 text-violet-600" /> Change logo
+          </button>
+          <button
+            type="button"
+            onClick={() => startupWallpaperInputRef.current?.click()}
+            disabled={isUploadingBrandAsset}
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[11px] font-extrabold text-slate-700 shadow-sm transition hover:border-violet-200 hover:bg-violet-50 disabled:opacity-50"
+          >
+            <UploadCloud className="h-4 w-4 text-violet-600" /> Change wallpaper
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowStartupDetails(true)}
+            className="inline-flex items-center gap-2 rounded-xl border border-violet-200 bg-violet-50 px-3.5 py-2.5 text-[11px] font-extrabold text-violet-800 transition hover:bg-violet-100"
+          >
+            <FileText className="h-4 w-4" /> Details
+          </button>
+          <span className="text-[9px] font-medium text-slate-400">PNG, JPG or WebP · maximum 10 MB per image</span>
+          {isUploadingBrandAsset && <span className="text-[10px] font-bold text-violet-700">Uploading image…</span>}
+          {brandAssetMessage && <span role="status" className="text-[10px] font-semibold text-emerald-700">{brandAssetMessage}</span>}
+          {brandAssetError && <span role="alert" className="text-[10px] font-semibold text-rose-600">{brandAssetError}</span>}
         </div>
 
         {/* Workspace Navigation Tabs */}
@@ -1145,7 +1298,7 @@ export const FounderWorkspace: React.FC<FounderWorkspaceProps> = ({
                   type="button"
                   onClick={() => void handleGenerateRolePost()}
                   disabled={isGeneratingRole}
-                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-700 to-indigo-700 px-5 py-3 text-xs font-extrabold text-white shadow-lg shadow-violet-200 transition hover:-translate-y-0.5 hover:shadow-xl disabled:cursor-wait disabled:opacity-55"
+                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-violet-800 bg-violet-800 px-5 py-3 text-xs font-extrabold text-white shadow-none transition hover:-translate-y-0.5 hover:bg-violet-900 disabled:cursor-wait disabled:opacity-55"
                 >
                   <BrainCircuit className={isGeneratingRole ? 'h-4 w-4 animate-spin' : 'h-4 w-4'} />
                   {isGeneratingRole ? 'Generating and publishing…' : 'Generate role with AI'}
@@ -1556,6 +1709,14 @@ export const FounderWorkspace: React.FC<FounderWorkspaceProps> = ({
         document.body,
       )}
 
+      {showStartupDetails && (
+        <StartupDetailsEditorModal
+          startup={startup}
+          onClose={() => setShowStartupDetails(false)}
+          onSave={handleSaveStartupDetails}
+        />
+      )}
+
     </div>
   );
 };
@@ -1579,3 +1740,150 @@ const RoleSelect: React.FC<{
     </select>
   </label>
 );
+
+
+interface StartupDetailsEditorModalProps {
+  startup: Startup;
+  onClose: () => void;
+  onSave: (startup: Startup) => Promise<void>;
+}
+
+const StartupDetailsEditorModal: React.FC<StartupDetailsEditorModalProps> = ({ startup, onClose, onSave }) => {
+  const [draft, setDraft] = useState<Startup>(startup);
+  const [techStackInput, setTechStackInput] = useState((startup.techStack || []).join(', '));
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+
+  const updateText = (field: keyof Startup, value: string) => {
+    setDraft((current) => ({ ...current, [field]: value } as Startup));
+    setSaveError('');
+  };
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!draft.name.trim() || !draft.tagline.trim()) {
+      setSaveError('Startup name and tagline are required.');
+      return;
+    }
+
+    setIsSaving(true);
+    setSaveError('');
+    try {
+      await onSave({
+        ...draft,
+        name: draft.name.trim(),
+        tagline: draft.tagline.trim(),
+        pitch: draft.pitch.trim(),
+        industry: draft.industry.trim() || 'General',
+        website: draft.website.trim(),
+        location: draft.location.trim() || 'Remote',
+        fundingRaised: draft.fundingRaised.trim() || 'Bootstrapped',
+        techStack: techStackInput.split(',').map((item) => item.trim()).filter(Boolean).slice(0, 40),
+        valuationUsd: Number.isFinite(Number(draft.valuationUsd)) ? Number(draft.valuationUsd) : undefined,
+      });
+    } catch (error) {
+      console.error('Startup details update failed:', error);
+      setSaveError(error instanceof Error ? error.message : 'Could not save startup details. Please try again.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const textField = (label: string, field: keyof Startup, placeholder: string, rows = 0) => (
+    <label className="block text-[10px] font-black uppercase tracking-[.1em] text-slate-500">
+      {label}
+      {rows > 0 ? (
+        <textarea
+          value={String(draft[field] ?? '')}
+          onChange={(event) => updateText(field, event.target.value)}
+          rows={rows}
+          placeholder={placeholder}
+          className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-medium normal-case leading-5 tracking-normal text-slate-800 outline-none focus:border-violet-300 focus:bg-white focus:ring-2 focus:ring-violet-50"
+        />
+      ) : (
+        <input
+          value={String(draft[field] ?? '')}
+          onChange={(event) => updateText(field, event.target.value)}
+          placeholder={placeholder}
+          className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-semibold normal-case tracking-normal text-slate-800 outline-none focus:border-violet-300 focus:bg-white focus:ring-2 focus:ring-violet-50"
+        />
+      )}
+    </label>
+  );
+
+  return createPortal(
+    <div className="fixed inset-0 z-[230] flex items-center justify-center bg-slate-950/45 p-3 backdrop-blur-sm sm:p-6">
+      <section className="flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-[26px] border border-white/80 bg-white shadow-[0_30px_100px_rgba(15,23,42,.28)]">
+        <header className="flex shrink-0 items-start justify-between gap-4 border-b border-violet-100 bg-gradient-to-r from-violet-950 via-indigo-950 to-slate-900 px-5 py-4 text-white sm:px-6">
+          <div className="min-w-0">
+            <p className="text-[9px] font-black uppercase tracking-[.18em] text-violet-200">Startup profile editor</p>
+            <h2 className="mt-1 text-lg font-black sm:text-xl">Startup details</h2>
+            <p className="mt-1 text-[10px] leading-5 text-white/70">Review and edit the company information shown across MornAI and used as context for AI features.</p>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close startup details" className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-white/20 bg-white/10 text-white hover:bg-white/20"><X className="h-4 w-4" /></button>
+        </header>
+
+        <form onSubmit={handleSubmit} className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4 sm:p-6">
+          <section className="space-y-3">
+            <h3 className="text-[10px] font-black uppercase tracking-[.14em] text-violet-700">Basic information</h3>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {textField('Startup name', 'name', 'Your startup name')}
+              {textField('Tagline', 'tagline', 'One-line description')}
+              {textField('Industry', 'industry', 'e.g. Artificial Intelligence')}
+              <label className="block text-[10px] font-black uppercase tracking-[.1em] text-slate-500">
+                Startup stage
+                <select value={draft.stage} onChange={(event) => setDraft((current) => ({ ...current, stage: event.target.value as Startup['stage'] }))} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-bold normal-case tracking-normal text-slate-800 outline-none focus:border-violet-300">
+                  {['Idea','Pre-Seed','Seed','Series A'].map((stage) => <option key={stage} value={stage}>{stage}</option>)}
+                </select>
+              </label>
+              {textField('Website', 'website', 'https://example.com')}
+              {textField('Location', 'location', 'Remote / city / country')}
+              {textField('Founded year', 'foundedYear', '2026')}
+              <label className="block text-[10px] font-black uppercase tracking-[.1em] text-slate-500 sm:col-span-2">
+                Technology / skills
+                <input value={techStackInput} onChange={(event) => setTechStackInput(event.target.value)} placeholder="React, TypeScript, Python…" className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-semibold normal-case tracking-normal text-slate-800 outline-none focus:border-violet-300" />
+                <span className="mt-1 block text-[9px] font-medium normal-case tracking-normal text-slate-400">Separate items with commas.</span>
+              </label>
+              {textField('Startup description / pitch', 'pitch', 'What does the startup build and why?', 4)}
+            </div>
+          </section>
+
+          <section className="space-y-3 border-t border-slate-100 pt-4">
+            <h3 className="text-[10px] font-black uppercase tracking-[.14em] text-violet-700">Business details</h3>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {textField('Problem', 'problem', 'What problem do customers face?', 3)}
+              {textField('Solution', 'solution', 'How does the startup solve it?', 3)}
+              {textField('Target customer', 'targetCustomer', 'Who is the customer?', 3)}
+              {textField('Business model', 'businessModel', 'How does the startup earn money?', 3)}
+              {textField('Traction / validation', 'tractionDetails', 'Real validation, usage or progress', 3)}
+              {textField('Competitive advantage', 'competitiveAdvantage', 'What makes the startup different?', 3)}
+              {textField('Founding story', 'foundingStory', 'Why was this startup started?', 3)}
+              {textField('Long-term vision', 'vision', 'What is the long-term ambition?', 3)}
+              <div className="sm:col-span-2">{textField('Current challenges', 'currentChallenges', 'What is currently blocking progress?', 3)}</div>
+            </div>
+          </section>
+
+          <section className="space-y-3 border-t border-slate-100 pt-4">
+            <h3 className="text-[10px] font-black uppercase tracking-[.14em] text-violet-700">Funding and valuation</h3>
+            <div className="grid gap-3 sm:grid-cols-3">
+              {textField('Funding raised', 'fundingRaised', 'Bootstrapped / amount')}
+              <label className="block text-[10px] font-black uppercase tracking-[.1em] text-slate-500">
+                Valuation (USD)
+                <input type="number" min="0" value={draft.valuationUsd ?? ''} onChange={(event) => setDraft((current) => ({ ...current, valuationUsd: event.target.value === '' ? undefined : Number(event.target.value) }))} placeholder="Not disclosed" className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-semibold normal-case tracking-normal text-slate-800 outline-none focus:border-violet-300" />
+              </label>
+              {textField('Currency code', 'currencyCode', 'INR / USD / EUR')}
+            </div>
+          </section>
+
+          {saveError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-[10px] font-semibold text-rose-700">{saveError}</p>}
+
+          <div className="sticky bottom-0 flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 bg-white pt-4">
+            <button type="button" onClick={onClose} disabled={isSaving} className="rounded-xl border border-slate-200 px-4 py-2.5 text-[11px] font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50">Cancel</button>
+            <button type="submit" disabled={isSaving} className="rounded-xl bg-violet-800 px-5 py-2.5 text-[11px] font-extrabold text-white shadow-sm hover:bg-violet-900 disabled:opacity-50">{isSaving ? 'Saving…' : 'Save startup details'}</button>
+          </div>
+        </form>
+      </section>
+    </div>,
+    document.body,
+  );
+};

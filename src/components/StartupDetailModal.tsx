@@ -485,22 +485,28 @@ const Row = ({ label, value, icon }: { label: string; value: string; icon?: Reac
 );
 
 const RoleCompact: React.FC<{ role: RolePost; onClick: () => void; formatMoney: (usd: number) => string }> = ({ role, onClick, formatMoney }) => (
-  <button type="button" onClick={onClick} className="group flex w-full items-center gap-3 rounded-2xl border border-violet-100 bg-violet-50/40 p-3 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-violet-300 hover:bg-white">
-    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-violet-200 bg-white p-0 text-violet-600">
+  <button type="button" onClick={onClick} className="group flex w-full items-start gap-3 rounded-2xl border border-violet-100 bg-violet-50/40 p-3 text-left transition-all duration-200 hover:-translate-y-0.5 hover:border-violet-300 hover:bg-white">
+    <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-violet-200 bg-white p-0 text-violet-600">
       <span className="m-0 block text-[18px] font-black leading-[1]">+</span>
     </span>
     <span className="min-w-0 flex-1">
       <span className="block truncate text-xs font-black text-violet-800">{role.title}</span>
-      <span className="mt-1 block truncate text-[9px] font-semibold text-slate-500">{getPartnershipText(role, formatMoney)}</span>
+      <span className="mt-1 block truncate text-[9px] font-black text-emerald-700">{getPartnershipText(role, formatMoney)}</span>
+      <span className="mt-1 block text-[9px] font-semibold leading-4 text-slate-600">
+        {role.experienceLevel || 'Experience flexible'} · {role.weeklyHours || role.commitment} · {role.workMode || 'Work mode flexible'} · {role.engagementDuration || 'Duration to agree'}
+      </span>
+      {role.scope && <span className="mt-1 block line-clamp-2 text-[9px] leading-4 text-slate-500"><b className="text-slate-700">Scope:</b> {role.scope}</span>}
+      {role.successCriteria && <span className="mt-0.5 block line-clamp-2 text-[9px] leading-4 text-slate-500"><b className="text-slate-700">Success:</b> {role.successCriteria}</span>}
+      <span className="mt-1 block truncate text-[9px] font-medium text-slate-500">{(role.skills || []).slice(0, 6).join(' · ')}</span>
     </span>
-    <ArrowRight className="h-3.5 w-3.5 shrink-0 text-violet-300 transition group-hover:text-violet-600" />
+    <ArrowRight className="mt-2 h-3.5 w-3.5 shrink-0 text-violet-300 transition group-hover:text-violet-600" />
   </button>
 );
 
 const RoleCard: React.FC<{ startup: Startup; role: RolePost; onBookAppointment: (startup: Startup, role?: RolePost) => void; formatMoney: (usd: number) => string }> = ({ startup, role, onBookAppointment, formatMoney }) => (
   <article className="overflow-hidden rounded-[24px] border border-slate-200 bg-white shadow-[0_16px_45px_rgba(15,23,42,.05)]">
     <div className="relative h-24 overflow-hidden bg-gradient-to-r from-violet-900 via-indigo-900 to-slate-900">
-      {startup.coverImage && <img src={role.startupCoverImage || startup.coverImage} alt="" className="h-full w-full object-cover opacity-60" />}
+      {(role.startupCoverImage || startup.coverImage) && <img src={role.startupCoverImage || startup.coverImage} alt="" className="h-full w-full object-cover opacity-60" />}
       <div className="absolute inset-0 bg-gradient-to-r from-slate-950/75 to-transparent" />
       <div className="absolute inset-0 flex items-end gap-2 p-4">
         <InitialAvatar name={startup.name} src={role.startupLogo || startup.logo} className="h-9 w-9 rounded-xl border border-white/50" textClassName="text-xs font-black" />

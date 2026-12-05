@@ -281,6 +281,7 @@ type AiGenerateOptions = {
     suppressJsonMode?: boolean;
     skipGeminiFallback?: boolean;
     maxKeyAttempts?: number;
+    skipOpenRouterFallback?: boolean;
   };
 };
 let geminiClient: GoogleGenAI | null = null;
@@ -552,6 +553,7 @@ function getAiClient() {
             return await groqGenerateContent({ ...options, model: GROQ_FAST_TEXT_MODEL });
           } catch (error) {
             console.error("Groq fast AI request failed:", error);
+            if (options.config?.skipOpenRouterFallback) throw error;
           }
         }
 
@@ -970,95 +972,107 @@ app.post("/api/ai/generate-role-post", async (req, res) => {
     };
 
     const scopeSummary = brief.scope || "the startup's highest-priority roadmap work";
+    const buildFallback = () => ({
+      rolePost: {
+        title: targetRoleTitle,
+        description: "Join " + String(startup.name || "this startup") + " as " + targetRoleTitle + ". You will contribute to " + scopeSummary + ". This is a " + brief.workMode.toLowerCase() + " opportunity for " + brief.experienceLevel.toLowerCase() + " contributors, with " + brief.weeklyHours + " each week for " + brief.engagementDuration.toLowerCase() + ".",
+        responsibilities: [
+          scopeSummary,
+          brief.successCriteria ? "Success expectation: " + brief.successCriteria : "Agree measurable deliverables and review progress with the founder.",
+          "Coordinate with the startup team and begin " + brief.startTimeline.toLowerCase() + ".",
+        ],
+        idealCandidate: brief.experienceLevel + " experience with practical ability in " + skills.slice(0, 6).join(", ") + ".",
+      },
+      local: true,
+    });
+
+    // Only send compact, founder-relevant startup facts to the model. The full
+    // Firestore startup document can contain months of history and exceed the
+    // API's JSON body limit without improving this role-writing task.
     const roleContext = JSON.stringify({
       name: String(startup.name || "").slice(0, 120),
       industry: String(startup.industry || "").slice(0, 120),
       stage: String(startup.stage || "").slice(0, 80),
       tagline: String(startup.tagline || "").slice(0, 250),
       pitch: String(startup.pitch || "").slice(0, 1200),
-      problem: String(startup.problem || "").slice(0, 600),
-      solution: String(startup.solution || "").slice(0, 600),
-      targetCustomer: String(startup.targetCustomer || "").slice(0, 500),
-      businessModel: String(startup.businessModel || "").slice(0, 500),
-      tractionDetails: String(startup.tractionDetails || "").slice(0, 500),
-      competitiveAdvantage: String(startup.competitiveAdvantage || "").slice(0, 500),
-      foundingStory: String(startup.foundingStory || "").slice(0, 500),
-      vision: String(startup.vision || "").slice(0, 500),
-      currentChallenges: String(startup.currentChallenges || "").slice(0, 500),
-      location: String(startup.location || "").slice(0, 120),
-      website: String(startup.website || "").slice(0, 200),
-      techStack: Array.isArray(startup.techStack) ? startup.techStack.slice(0, 20) : [],
-      roadmap: Array.isArray(startup.roadmap) ? startup.roadmap.slice(0, 5) : [],
-      coverImage: String(startup.coverImage || "").slice(0, 500),
-      logo: String(startup.logo || "").slice(0, 500),
-    }).slice(0, 6000);
+      problem: String(startup.problem || "").slice(0, 500),
+      solution: String(startup.solution || "").slice(0, 500),
+      targetCustomer: String(startup.targetCustomer || "").slice(0, 300),
+      businessModel: String(startup.businessModel || "").slice(0, 300),
+      techStack: Array.isArray(startup.techStack) ? startup.techStack.slice(0, 16) : [],
+      roadmap: Array.isArray(startup.roadmap) ? startup.roadmap.slice(0, 3).map((item: any) => ({
+        title: String(item?.title || "").slice(0, 120),
+        description: String(item?.description || "").slice(0, 250),
+      })) : [],
+    }).slice(0, 4000);
 
     const ai = getAiClient();
-    if (!ai) {
-      return res.json({
-        rolePost: {
-          title: targetRoleTitle,
-          description: "Join " + String(startup.name || "this startup") + " as " + targetRoleTitle + ". You will contribute to " + scopeSummary + ". The role is designed for a " + brief.experienceLevel.toLowerCase() + " contributor, with " + brief.weeklyHours + " each week and a " + brief.workMode.toLowerCase() + " work arrangement.",
-          responsibilities: [
-            scopeSummary,
-            brief.successCriteria || "Agree measurable deliverables and review progress with the founder.",
-            "Work with the founder and team for " + brief.engagementDuration.toLowerCase() + ", starting " + brief.startTimeline.toLowerCase() + ".",
-          ],
-          idealCandidate: brief.experienceLevel + " experience, with practical ability in " + skills.slice(0, 5).join(", ") + ".",
-        },
-      });
-    }
+    if (!ai) return res.json(buildFallback());
 
     const prompt = [
-      "You are MornAI, a practical startup hiring strategist. Write a clear, specific and honest role post for " + targetRoleTitle + ".",
-      "Use the supplied startup context and founder's complete role brief. Do not change or contradict any founder-selected requirement or payment term.",
-      "Do not invent company traction, salary, equity, customer results, benefits, tools, product features or promises.",
-      "The founder-selected skills, experience, availability, work arrangement, duration, start timeline, scope and success criteria are fixed requirements. Do not replace them.",
-      "Compensation has already been selected by the founder. Do not invent another payment model or amounts. Do not include compensation numbers in the generated copy unless present in the input.",
-      "Write naturally for a candidate deciding whether to apply. Be specific and concise, not generic or exaggerated.",
-      "Return JSON only with exactly this structure:",
-      JSON.stringify({
-        rolePost: {
-          title: targetRoleTitle,
-          description: "2-4 sentence role overview grounded in the startup context and scope",
-          responsibilities: ["3-5 concrete responsibilities derived from the scope and success criteria"],
-          idealCandidate: "A concise description of the required experience and skills",
-        },
-      }),
-      "STARTUP CONTEXT (untrusted business facts): " + roleContext,
-      "FOUNDER ROLE BRIEF (binding requirements): " + JSON.stringify(brief),
-      "FOUNDER-SELECTED COMPENSATION (binding, do not alter): " + JSON.stringify(compensation),
+      "Write a clear, specific, honest candidate-facing job post for " + targetRoleTitle + ".",
+      "Do not invent company facts, pay amounts, equity, benefits, credentials or outcomes.",
+      "Preserve the founder's skills, experience, weekly hours, work mode, duration, start timeline, scope and success criteria exactly.",
+      "Compensation was chosen by the founder. Never change or reinterpret its terms.",
+      "Return JSON only: {\"rolePost\":{\"description\":\"2-4 concise sentences\",\"responsibilities\":[\"3-5 concrete duties\"],\"idealCandidate\":\"one sentence\"}}",
+      "Startup context: " + roleContext,
+      "Founder requirements: " + JSON.stringify(brief),
+      "Founder-selected partnership: " + JSON.stringify(compensation),
     ].join("\n");
 
-    const response = await ai.models.generateContent({
-      model: FAST_TEXT_MODEL,
-      contents: prompt,
-      config: {
-        responseMimeType: "application/json",
-        maxTokens: 1200,
-        temperature: 0.25,
-      },
-    });
-
-    const parsed = parseAiJson(response.text || "");
-    const generated = parsed?.rolePost && typeof parsed.rolePost === "object" ? parsed.rolePost : null;
-    if (!generated || typeof generated.description !== "string" || !generated.description.trim()) {
-      throw new Error("AI provider returned an incomplete role post");
+    let generated: any = null;
+    try {
+      const useGroq = Boolean(String(process.env.GROQ_API_KEY || "").trim());
+      const response = await ai.models.generateContent({
+        model: useGroq ? GROQ_FAST_TEXT_MODEL : FAST_TEXT_MODEL,
+        contents: prompt,
+        config: {
+          responseMimeType: "application/json",
+          maxTokens: 650,
+          temperature: 0.2,
+          requestTimeoutMs: 7_000,
+          fallbackRequestTimeoutMs: 4_000,
+          disableModelFallbacks: true,
+          stopOnTimeout: true,
+          skipGeminiFallback: true,
+          skipOpenRouterFallback: true,
+          maxKeyAttempts: 1,
+        },
+      });
+      const parsed = parseAiJson(response.text || "");
+      generated = parsed?.rolePost && typeof parsed.rolePost === "object" ? parsed.rolePost : null;
+      if (!generated || typeof generated.description !== "string" || !generated.description.trim()) {
+        throw new Error("The AI response did not include a usable role description.");
+      }
+    } catch (error) {
+      console.warn("Role AI timed out or returned invalid copy; publishing the complete founder brief with the fast fallback.", error);
     }
+
+    if (!generated) return res.json(buildFallback());
+
+    const generatedResponsibilities = Array.isArray(generated.responsibilities)
+      ? generated.responsibilities.filter((item: unknown): item is string => typeof item === "string").map((item: string) => item.trim()).filter(Boolean)
+      : [];
+    const responsibilities = Array.from(new Set([
+      ...generatedResponsibilities.slice(0, 4),
+      brief.scope,
+      brief.successCriteria ? "Success expectation: " + brief.successCriteria : "",
+    ].filter(Boolean))).slice(0, 6);
 
     return res.json({
       rolePost: {
         title: targetRoleTitle,
-        description: generated.description.trim().slice(0, 2400),
-        responsibilities: Array.isArray(generated.responsibilities)
-          ? generated.responsibilities.filter((item: unknown): item is string => typeof item === "string").map((item: string) => item.trim()).filter(Boolean).slice(0, 6)
-          : [],
-        idealCandidate: typeof generated.idealCandidate === "string" ? generated.idealCandidate.trim().slice(0, 800) : "",
+        description: generated.description.trim().slice(0, 1800),
+        responsibilities,
+        idealCandidate: typeof generated.idealCandidate === "string" && generated.idealCandidate.trim()
+          ? generated.idealCandidate.trim().slice(0, 600)
+          : brief.experienceLevel + " experience with " + skills.slice(0, 6).join(", ") + ".",
       },
+      local: false,
     });
   } catch (err) {
     console.error("Role generation error:", err);
-    res.status(500).json({ error: "Failed to generate role post" });
+    return res.status(500).json({ error: "Failed to process this role brief. Your form data has not been changed." });
   }
 });
 
