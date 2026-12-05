@@ -1,13 +1,13 @@
 import React, { lazy, Suspense, useState, useEffect, useMemo, useCallback } from 'react';
 import { motion } from 'motion/react';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
-import { collection, doc, getDoc, getDocs, onSnapshot, query, limit, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, onSnapshot, query, limit, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 import { auth, db } from './lib/firebase';
 import { Navbar } from './components/Navbar';
 import { LegalModal } from './components/LegalModal';
 import { IncomingCallOverlay, IncomingCallInfo } from './components/IncomingCallOverlay';
 import { LandingPage } from './components/LandingPage';
-import { buildMornaiNotifications, MornaiPreferences, nextDailyState, normalizePreferences } from './components/mornaiSignals';
+import { buildMornaiNotifications, completeDailyTaskState, DailyTaskAction, ensureDailyTasks, getDailyTasks, MornaiPreferences, nextDailyState, normalizePreferences, dateKey } from './components/mornaiSignals';
 
 // Keep the public landing page eager, and load heavier signed-in views only when
 // the user opens them. This reduces the JavaScript required by the first visit.
@@ -197,9 +197,20 @@ export default function App() {
   const [talentUsers, setTalentUsers] = useState<User[]>([]);
   const [connections, setConnections] = useState<ConnectionRequest[]>([]);
   const [preferences, setPreferences] = useState<MornaiPreferences>({});
+  const [preferencesReady, setPreferencesReady] = useState(false);
+  const [todayKey, setTodayKey] = useState(() => dateKey());
   const [previousVisitAt, setPreviousVisitAt] = useState<number | undefined>(undefined);
   const [isNotificationCenterOpen, setIsNotificationCenterOpen] = useState(false);
   const [isPricingOpen, setIsPricingOpen] = useState(false);
+
+  // Refresh the local date at midnight without requiring a page reload.
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      const currentDate = dateKey();
+      setTodayKey((previous) => previous === currentDate ? previous : currentDate);
+    }, 60_000);
+    return () => window.clearInterval(interval);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -409,10 +420,13 @@ export default function App() {
   useEffect(() => {
     if (!isLoggedIn || !currentUser.id) {
       setPreferences({});
+      setPreviousVisitAt(undefined);
+      setPreferencesReady(true);
       return;
     }
 
     let cancelled = false;
+    setPreferencesReady(false);
     const loadPreferences = async () => {
       try {
         const snapshot = await getDoc(doc(db, 'users', currentUser.id, 'preferences', 'mornai'));
@@ -420,15 +434,43 @@ export default function App() {
         const normalized = snapshot.exists() ? normalizePreferences(snapshot.data()) : {};
         setPreferences(normalized);
         setPreviousVisitAt(normalized.lastVisitedAt);
+        setPreferencesReady(true);
       } catch (error) {
         console.error('Failed to load MornAI preferences:', error);
-        if (!cancelled) setPreferences({});
+        if (!cancelled) {
+          setPreferences({});
+          setPreferencesReady(true);
+        }
       }
     };
 
     void loadPreferences();
     return () => { cancelled = true; };
   }, [isLoggedIn, currentUser.id]);
+
+  // Missions are persisted once per user and local calendar day. They rotate
+  // without an AI request, so the home page can render them immediately.
+  useEffect(() => {
+    if (!preferencesReady || !isLoggedIn || !currentUser.id) return;
+
+    setPreferences((previous) => {
+      const next = ensureDailyTasks(previous, currentUser.id, currentUser.role, todayKey);
+      if (next === previous) return previous;
+
+      const missionState = stripUndefinedPreferenceFields({
+        dailyTaskDate: next.dailyTaskDate,
+        dailyTaskIds: next.dailyTaskIds,
+        completedDailyTaskIds: next.completedDailyTaskIds,
+        dailyActionsCompleted: next.dailyActionsCompleted,
+      });
+      void setDoc(
+        doc(db, 'users', currentUser.id, 'preferences', 'mornai'),
+        missionState,
+        { merge: true },
+      ).catch((error) => console.error('Failed to initialize daily missions:', error));
+      return next;
+    });
+  }, [preferencesReady, isLoggedIn, currentUser.id, currentUser.role, todayKey]);
 
   const persistPreferences = (patch: Partial<MornaiPreferences>) => {
     if (!isLoggedIn || !currentUser.id) {
@@ -464,18 +506,48 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [isLoggedIn, currentUser.id]);
 
-  const completeDailyAction = () => {
-    if (!isLoggedIn || !currentUser.id) {
-      return;
-    }
+  const completeDailyTask = useCallback((action: DailyTaskAction) => {
+    if (!isLoggedIn || !currentUser.id) return;
 
     setPreferences((previous) => {
-      const next = { ...previous, dailyActionsCompleted: Math.min(3, (previous.dailyActionsCompleted || 0) + 1) };
-      const persisted = stripUndefinedPreferenceFields(next);
-      void setDoc(doc(db, 'users', currentUser.id, 'preferences', 'mornai'), persisted, { merge: true }).catch((error) => console.error('Failed to persist daily action:', error));
+      const ready = ensureDailyTasks(previous, currentUser.id, currentUser.role, todayKey);
+      const next = completeDailyTaskState(ready, action, todayKey);
+      if (next === ready) return previous;
+
+      const missionState = stripUndefinedPreferenceFields({
+        dailyTaskDate: next.dailyTaskDate,
+        dailyTaskIds: next.dailyTaskIds,
+        completedDailyTaskIds: next.completedDailyTaskIds,
+        dailyActionsCompleted: next.dailyActionsCompleted,
+        dailyStreak: next.dailyStreak,
+        lastStreakDate: next.lastStreakDate,
+      });
+      void setDoc(
+        doc(db, 'users', currentUser.id, 'preferences', 'mornai'),
+        missionState,
+        { merge: true },
+      ).catch((error) => console.error('Failed to persist completed daily mission:', error));
       return next;
     });
-  };
+  }, [isLoggedIn, currentUser.id, currentUser.role, todayKey]);
+
+  // Completing a mission is tied to the real destination becoming active, not
+  // to the dashboard button that happened to lead there.
+  useEffect(() => {
+    const actionByView: Partial<Record<typeof activeView, DailyTaskAction>> = {
+      workspace: 'workspace',
+      network: 'network',
+      messages: 'messages',
+      appointments: 'appointments',
+      profile: 'profile',
+    };
+    const action = actionByView[activeView];
+    if (action) completeDailyTask(action);
+  }, [activeView, completeDailyTask]);
+
+  useEffect(() => {
+    if (isAiDrawerOpen) completeDailyTask('ai');
+  }, [isAiDrawerOpen, completeDailyTask]);
 
   const togglePreferenceId = (field: 'savedTalentIds' | 'savedStartupIds' | 'followedStartupIds', id: string) => {
     const current = preferences[field] || [];
@@ -775,6 +847,23 @@ export default function App() {
     }
 
     setIsAiDrawerOpen(true);
+  };
+
+  const handleOpenDailyTask = (action: DailyTaskAction) => {
+    if (action === 'workspace') {
+      setActiveView('workspace');
+    } else if (action === 'network') {
+      window.sessionStorage.setItem('mornai-network-tab', currentUser.role === 'founder' ? 'people' : 'opportunities');
+      setActiveView('network');
+    } else if (action === 'messages') {
+      setActiveView('messages');
+    } else if (action === 'appointments') {
+      setActiveView('appointments');
+    } else if (action === 'profile') {
+      setActiveView('profile');
+    } else if (action === 'ai') {
+      handleOpenAiDrawer();
+    }
   };
 
   // Open detailed startup profile
@@ -1106,16 +1195,19 @@ export default function App() {
         .map((member) => member.userId),
     ].filter(Boolean)));
 
-    await setDoc(doc(db, 'startups', updatedStartup.id), {
+    // Commit the private startup, public listing, chat context and member mirrors
+    // in one Firestore batch instead of serial network round-trips.
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'startups', updatedStartup.id), {
       ...updatedStartup,
       memberIds,
     });
-    await setDoc(
+    batch.set(
       doc(db, 'startupListings', updatedStartup.id),
       buildStartupListing({ ...updatedStartup, memberIds }),
       { merge: true },
     );
-    await setDoc(
+    batch.set(
       doc(db, 'startupChats', updatedStartup.id),
       {
         startupId: updatedStartup.id,
@@ -1127,27 +1219,24 @@ export default function App() {
       { merge: true },
     );
 
-    // Mirror selected team members into protected member documents.
-    // A founder selecting/onboarding someone therefore unlocks their private startup chat.
-    await Promise.all(
-      (updatedStartup.members || []).map((member) =>
-        setDoc(
-          doc(db, 'startups', updatedStartup.id, 'members', member.userId),
-          {
-            ...member,
-            userId: member.userId,
-            startupId: updatedStartup.id,
-          },
-          { merge: true },
-        ),
-      ),
-    );
+    (updatedStartup.members || []).forEach((member) => {
+      batch.set(
+        doc(db, 'startups', updatedStartup.id, 'members', member.userId),
+        {
+          ...member,
+          userId: member.userId,
+          startupId: updatedStartup.id,
+        },
+        { merge: true },
+      );
+    });
 
-    setStartups(prev => prev.map(s => s.id === updatedStartup.id ? updatedStartup : s));
+    await batch.commit();
+    setStartups((previous) => previous.map((item) => item.id === updatedStartup.id ? updatedStartup : item));
     if (activeStartupContext?.id === updatedStartup.id) {
       setActiveStartupContext(updatedStartup);
     }
-    showToast(`Startup "${updatedStartup.name}" saved with AI Co-Founder memory.`);
+    showToast(`Startup "${updatedStartup.name}" saved.`);
   };
 
   // Register a new ongoing startup and persist it for this founder.
@@ -1389,15 +1478,15 @@ export default function App() {
             followedStartupIds={preferences.followedStartupIds || []}
             dailyStreak={preferences.dailyStreak || 0}
             dailyActionsCompleted={preferences.dailyActionsCompleted || 0}
+            dailyTasks={getDailyTasks(preferences, currentUser.id, currentUser.role, todayKey)}
+            completedDailyTaskIds={preferences.completedDailyTaskIds || []}
+            onOpenDailyTask={handleOpenDailyTask}
             onOpenNetwork={(tab) => {
-              completeDailyAction();
               setActiveView('network');
               if (tab) window.sessionStorage.setItem('mornai-network-tab', tab);
             }}
-            onOpenWorkspace={() => { completeDailyAction(); setActiveView('workspace'); }}
-            onOpenMessages={() => { completeDailyAction(); setActiveView('messages'); }}
             onOpenNotifications={() => setIsNotificationCenterOpen(true)}
-            onOpenAiDrawer={() => { completeDailyAction(); handleOpenAiDrawer(); }}
+            onOpenAiDrawer={handleOpenAiDrawer}
             onOpenPricing={() => setIsPricingOpen(true)}
             onSelectStartup={handleSelectStartup}
             onBookAppointment={handleOpenBookingModal}
