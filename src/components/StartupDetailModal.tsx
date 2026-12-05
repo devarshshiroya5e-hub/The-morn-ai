@@ -67,6 +67,8 @@ const getPartnershipDetail = (role: RolePost, formatMoney: (usd: number) => stri
   return [
     getPartnershipText(role, formatMoney),
     p.milestone || '',
+    p.shareSplit || '',
+    p.vestingSchedule || '',
     p.details || '',
     p.expectation || '',
   ].filter(Boolean).join(' • ');
@@ -496,7 +498,16 @@ const RoleCompact: React.FC<{ role: RolePost; onClick: () => void; formatMoney: 
 );
 
 const RoleCard: React.FC<{ startup: Startup; role: RolePost; onBookAppointment: (startup: Startup, role?: RolePost) => void; formatMoney: (usd: number) => string }> = ({ startup, role, onBookAppointment, formatMoney }) => (
-  <article className="rounded-[24px] border border-slate-200 bg-white p-5 shadow-[0_16px_45px_rgba(15,23,42,.05)]">
+  <article className="overflow-hidden rounded-[24px] border border-slate-200 bg-white shadow-[0_16px_45px_rgba(15,23,42,.05)]">
+    <div className="relative h-24 overflow-hidden bg-gradient-to-r from-violet-900 via-indigo-900 to-slate-900">
+      {startup.coverImage && <img src={role.startupCoverImage || startup.coverImage} alt="" className="h-full w-full object-cover opacity-60" />}
+      <div className="absolute inset-0 bg-gradient-to-r from-slate-950/75 to-transparent" />
+      <div className="absolute inset-0 flex items-end gap-2 p-4">
+        <InitialAvatar name={startup.name} src={role.startupLogo || startup.logo} className="h-9 w-9 rounded-xl border border-white/50" textClassName="text-xs font-black" />
+        <span className="pb-1 text-[10px] font-black uppercase tracking-[.14em] text-white">{startup.name}</span>
+      </div>
+    </div>
+    <div className="p-5">
     <div className="flex items-start gap-3">
       <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl border border-violet-200 bg-violet-50 text-violet-700">
         <BriefcaseBusiness className="h-5 w-5" />
@@ -517,6 +528,16 @@ const RoleCard: React.FC<{ startup: Startup; role: RolePost; onBookAppointment: 
 
     <p className="mt-4 text-[11px] leading-5 text-slate-600">{role.description}</p>
 
+    <div className="mt-4 grid gap-2 sm:grid-cols-2">
+      <MiniFact label="Experience" value={role.experienceLevel || 'Not specified'} />
+      <MiniFact label="Weekly availability" value={role.weeklyHours || role.commitment} />
+      <MiniFact label="Work arrangement" value={role.workMode || startup.location || 'To be agreed'} />
+      <MiniFact label="Duration / start" value={[role.engagementDuration, role.startTimeline].filter(Boolean).join(' • ') || 'To be agreed'} />
+    </div>
+
+    {role.scope && <div className="mt-3 rounded-2xl border border-violet-100 bg-violet-50/50 p-3"><p className="text-[9px] font-black uppercase tracking-[.12em] text-violet-700">Scope / milestone</p><p className="mt-1.5 whitespace-pre-line text-[10px] leading-5 text-slate-700">{role.scope}</p></div>}
+    {role.successCriteria && <div className="mt-2 rounded-2xl border border-emerald-100 bg-emerald-50/50 p-3"><p className="text-[9px] font-black uppercase tracking-[.12em] text-emerald-700">Success expectation</p><p className="mt-1.5 whitespace-pre-line text-[10px] leading-5 text-slate-700">{role.successCriteria}</p></div>}
+
     <div className="mt-4 flex flex-wrap gap-1.5">
       {role.skills.map((skill) => <span key={skill} className="rounded-full bg-violet-50 px-2.5 py-1 text-[9px] font-bold text-violet-700">{skill}</span>)}
     </div>
@@ -529,6 +550,7 @@ const RoleCard: React.FC<{ startup: Startup; role: RolePost; onBookAppointment: 
     <button type="button" onClick={() => onBookAppointment(startup, role)} className="mornai-market-primary mt-4 w-full justify-center">
       Discuss this role <ArrowRight className="h-3.5 w-3.5" />
     </button>
+    </div>
   </article>
 );
 

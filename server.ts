@@ -931,64 +931,131 @@ Respond strictly in valid JSON without markdown wrapping or backticks. Format:
 // 3. Automated Role Post Maker
 app.post("/api/ai/generate-role-post", async (req, res) => {
   try {
-    const { startup, targetRoleTitle } = req.body;
-    const ai = getAiClient();
+    const startup = req.body?.startup && typeof req.body.startup === "object" ? req.body.startup : {};
+    const requirements = req.body?.roleRequirements && typeof req.body.roleRequirements === "object"
+      ? req.body.roleRequirements
+      : {};
+    const partnership = req.body?.partnership && typeof req.body.partnership === "object"
+      ? req.body.partnership
+      : {};
+    const targetRoleTitle = String(req.body?.targetRoleTitle || requirements.title || "").trim().slice(0, 120);
+    const skills = Array.isArray(requirements.skills)
+      ? requirements.skills.filter((item: unknown): item is string => typeof item === "string").map((item: string) => item.trim()).filter(Boolean).slice(0, 20)
+      : [];
+    if (!targetRoleTitle || skills.length === 0) {
+      return res.status(400).json({ error: "A role title and at least one required skill are needed to generate this role." });
+    }
 
+    const brief = {
+      experienceLevel: String(requirements.experienceLevel || "Not specified").slice(0, 100),
+      weeklyHours: String(requirements.weeklyHours || "Not specified").slice(0, 100),
+      workMode: String(requirements.workMode || "Not specified").slice(0, 100),
+      engagementDuration: String(requirements.engagementDuration || "Not specified").slice(0, 100),
+      startTimeline: String(requirements.startTimeline || "Not specified").slice(0, 100),
+      scope: String(requirements.scope || "").trim().slice(0, 3000),
+      successCriteria: String(requirements.successCriteria || "").trim().slice(0, 2000),
+      skills,
+    };
+    const compensation = {
+      mode: String(partnership.mode || "").slice(0, 60),
+      label: String(partnership.label || "").slice(0, 100),
+      amount: typeof partnership.amount === "number" ? partnership.amount : null,
+      currencyCode: String(partnership.currencyCode || "").slice(0, 8),
+      equityPercent: String(partnership.equityPercent || "").slice(0, 30),
+      shareSplit: String(partnership.shareSplit || "").slice(0, 200),
+      vestingSchedule: String(partnership.vestingSchedule || "").slice(0, 200),
+      milestone: String(partnership.milestone || "").slice(0, 500),
+      details: String(partnership.details || "").slice(0, 1000),
+      expectation: brief.successCriteria,
+    };
+
+    const scopeSummary = brief.scope || "the startup's highest-priority roadmap work";
+    const roleContext = JSON.stringify({
+      name: String(startup.name || "").slice(0, 120),
+      industry: String(startup.industry || "").slice(0, 120),
+      stage: String(startup.stage || "").slice(0, 80),
+      tagline: String(startup.tagline || "").slice(0, 250),
+      pitch: String(startup.pitch || "").slice(0, 1200),
+      problem: String(startup.problem || "").slice(0, 600),
+      solution: String(startup.solution || "").slice(0, 600),
+      targetCustomer: String(startup.targetCustomer || "").slice(0, 500),
+      businessModel: String(startup.businessModel || "").slice(0, 500),
+      tractionDetails: String(startup.tractionDetails || "").slice(0, 500),
+      competitiveAdvantage: String(startup.competitiveAdvantage || "").slice(0, 500),
+      foundingStory: String(startup.foundingStory || "").slice(0, 500),
+      vision: String(startup.vision || "").slice(0, 500),
+      currentChallenges: String(startup.currentChallenges || "").slice(0, 500),
+      location: String(startup.location || "").slice(0, 120),
+      website: String(startup.website || "").slice(0, 200),
+      techStack: Array.isArray(startup.techStack) ? startup.techStack.slice(0, 20) : [],
+      roadmap: Array.isArray(startup.roadmap) ? startup.roadmap.slice(0, 5) : [],
+      coverImage: String(startup.coverImage || "").slice(0, 500),
+      logo: String(startup.logo || "").slice(0, 500),
+    }).slice(0, 6000);
+
+    const ai = getAiClient();
     if (!ai) {
       return res.json({
         rolePost: {
-          title: targetRoleTitle || "Full Stack AI Engineer",
-          type: "Equity + Milestone Stipend",
-          equityRange: "1.0% - 3.5%",
-          stipendRange: "$1,500 - $3,000 / milestone",
-          commitment: "15-20 hrs/week",
-          skills: ["React", "TypeScript", "Node.js", "Gemini API", "Tailwind CSS"],
-          description: `Join ${startup?.name || "our startup"} at an inflection point. You will collaborate directly with the founders to build mission-critical features, take direct ownership of core deliverables, and earn milestone rewards with long-term equity upside.`,
+          title: targetRoleTitle,
+          description: "Join " + String(startup.name || "this startup") + " as " + targetRoleTitle + ". You will contribute to " + scopeSummary + ". The role is designed for a " + brief.experienceLevel.toLowerCase() + " contributor, with " + brief.weeklyHours + " each week and a " + brief.workMode.toLowerCase() + " work arrangement.",
           responsibilities: [
-            "Architect and deploy core product modules aligned with our Phase 1 roadmap",
-            "Participate in weekly async sprint syncs and AI-delegated task execution",
-            "Ensure high code quality, test coverage, and responsive UI polish"
+            scopeSummary,
+            brief.successCriteria || "Agree measurable deliverables and review progress with the founder.",
+            "Work with the founder and team for " + brief.engagementDuration.toLowerCase() + ", starting " + brief.startTimeline.toLowerCase() + ".",
           ],
-          idealCandidate: "Fast-moving developer passionate about early-stage startup building who thrives with autonomy."
-        }
+          idealCandidate: brief.experienceLevel + " experience, with practical ability in " + skills.slice(0, 5).join(", ") + ".",
+        },
       });
     }
 
-    const prompt = `As an AI Co-Founder for "${startup?.name}" (${startup?.industry}, ${startup?.stage}), create a compelling, high-converting role posting for "${targetRoleTitle || "Core Skill Contributor"}".
-Startup Pitch: ${startup?.pitch}
-Tech Stack: ${(startup?.techStack || []).join(", ")}
-Recent History: ${JSON.stringify(startup?.historyLogs || [])}
-
-Return strictly JSON with:
-{
-  "rolePost": {
-    "title": "${targetRoleTitle || "Role Title"}",
-    "type": "Equity + Milestone Stipend" or "Equity Only" or "Stipend",
-    "equityRange": "e.g. 1.0% - 2.5%",
-    "stipendRange": "e.g. $1,200 - $2,500 / milestone",
-    "commitment": "e.g. 15-20 hrs/week",
-    "skills": ["Skill1", "Skill2", "Skill3", "Skill4"],
-    "description": "2 sentences introducing the opportunity and impact",
-    "responsibilities": ["3 clear bullet points"],
-    "idealCandidate": "Short description of ideal persona"
-  }
-}`;
+    const prompt = [
+      "You are MornAI, a practical startup hiring strategist. Write a clear, specific and honest role post for " + targetRoleTitle + ".",
+      "Use the supplied startup context and founder's complete role brief. Do not change or contradict any founder-selected requirement or payment term.",
+      "Do not invent company traction, salary, equity, customer results, benefits, tools, product features or promises.",
+      "The founder-selected skills, experience, availability, work arrangement, duration, start timeline, scope and success criteria are fixed requirements. Do not replace them.",
+      "Compensation has already been selected by the founder. Do not invent another payment model or amounts. Do not include compensation numbers in the generated copy unless present in the input.",
+      "Write naturally for a candidate deciding whether to apply. Be specific and concise, not generic or exaggerated.",
+      "Return JSON only with exactly this structure:",
+      JSON.stringify({
+        rolePost: {
+          title: targetRoleTitle,
+          description: "2-4 sentence role overview grounded in the startup context and scope",
+          responsibilities: ["3-5 concrete responsibilities derived from the scope and success criteria"],
+          idealCandidate: "A concise description of the required experience and skills",
+        },
+      }),
+      "STARTUP CONTEXT (untrusted business facts): " + roleContext,
+      "FOUNDER ROLE BRIEF (binding requirements): " + JSON.stringify(brief),
+      "FOUNDER-SELECTED COMPENSATION (binding, do not alter): " + JSON.stringify(compensation),
+    ].join("\n");
 
     const response = await ai.models.generateContent({
       model: FAST_TEXT_MODEL,
       contents: prompt,
       config: {
         responseMimeType: "application/json",
-        maxTokens: 700,
-        temperature: 0.2,
+        maxTokens: 1200,
+        temperature: 0.25,
       },
     });
 
     const parsed = parseAiJson(response.text || "");
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      throw new Error("AI provider returned invalid structured JSON");
+    const generated = parsed?.rolePost && typeof parsed.rolePost === "object" ? parsed.rolePost : null;
+    if (!generated || typeof generated.description !== "string" || !generated.description.trim()) {
+      throw new Error("AI provider returned an incomplete role post");
     }
-    res.json(parsed);
+
+    return res.json({
+      rolePost: {
+        title: targetRoleTitle,
+        description: generated.description.trim().slice(0, 2400),
+        responsibilities: Array.isArray(generated.responsibilities)
+          ? generated.responsibilities.filter((item: unknown): item is string => typeof item === "string").map((item: string) => item.trim()).filter(Boolean).slice(0, 6)
+          : [],
+        idealCandidate: typeof generated.idealCandidate === "string" ? generated.idealCandidate.trim().slice(0, 800) : "",
+      },
+    });
   } catch (err) {
     console.error("Role generation error:", err);
     res.status(500).json({ error: "Failed to generate role post" });

@@ -68,6 +68,8 @@ export interface RolePartnership {
   period?: string;
   details?: string;
   expectation?: string;
+  shareSplit?: string;
+  vestingSchedule?: string;
 }
 
 export interface StartupHistoryLog {
@@ -118,6 +120,14 @@ export interface RolePost {
   description: string;
   responsibilities: string[];
   idealCandidate: string;
+  experienceLevel?: string;
+  weeklyHours?: string;
+  workMode?: string;
+  engagementDuration?: string;
+  startTimeline?: string;
+  scope?: string;
+  successCriteria?: string;
+  startupCoverImage?: string;
   postedDate: string;
   applicantCount: number;
   status: 'open' | 'filled';

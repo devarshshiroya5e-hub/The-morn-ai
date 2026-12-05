@@ -51,7 +51,7 @@ const getBookingPartnershipSummary = (role: RolePost, formatMoney: (usd: number)
 const getBookingPartnershipDetail = (role: RolePost) => {
   const p = role.partnership;
   if (!p) return role.commitment || 'Founder-defined terms';
-  return [p.milestone, p.details, p.expectation].filter(Boolean).join(' • ') || role.commitment || 'Founder-defined terms';
+  return [p.milestone, p.shareSplit, p.vestingSchedule, p.details, p.expectation].filter(Boolean).join(' • ') || role.commitment || 'Founder-defined terms';
 };
 
 export const AppointmentBookingPage: React.FC<AppointmentBookingPageProps> = ({
@@ -302,7 +302,34 @@ export const AppointmentBookingPage: React.FC<AppointmentBookingPageProps> = ({
               <div className="flex items-end justify-between gap-4"><div><p className="text-xs font-extrabold uppercase tracking-[.16em] text-slate-400">Schedule</p><h2 className="mt-1 text-xl font-extrabold text-slate-950">Choose how you want to start the conversation.</h2></div><ShieldCheck className="h-5 w-5 text-violet-500" /></div>
               <div className="mornai-book-sync-section-label"><span>01</span><div><p>Contribution</p><h2>Select the opportunity you want to discuss.</h2></div></div>
               <div><label className="mb-2 block text-xs font-extrabold text-slate-600">Role / contribution</label><select value={roleTitle} onChange={(e) => setRoleTitle(e.target.value)} className="mornai-booking-field w-full rounded-2xl px-4 py-3.5 text-sm font-semibold text-slate-800 outline-none">{openRoles.map((role) => <option key={role.id} value={role.title}>{role.title} • {role.type}</option>)}<option value="General Technical Co-Founder / Contributor">General Contributor / Fellow</option></select></div>
-              {activeRole && <div className="rounded-[22px] border border-emerald-100 bg-emerald-50/70 p-4"><p className="text-[9px] font-black uppercase tracking-[.15em] text-emerald-600">Founder-selected partnership</p><p className="mt-1 text-sm font-black text-slate-950">{getBookingPartnershipSummary(activeRole, formatMoney)}</p><p className="mt-2 text-[10px] leading-5 text-slate-600">{getBookingPartnershipDetail(activeRole)}</p></div>}
+              {activeRole && (
+                <div className="rounded-[22px] border border-violet-100 bg-violet-50/60 p-4">
+                  <p className="text-[9px] font-black uppercase tracking-[.15em] text-violet-700">Role requirements and offer</p>
+                  <p className="mt-1 text-sm font-black text-slate-950">{getBookingPartnershipSummary(activeRole, formatMoney)}</p>
+                  <p className="mt-2 text-[10px] leading-5 text-slate-600">{getBookingPartnershipDetail(activeRole)}</p>
+                  <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                    <div className="rounded-xl border border-white/80 bg-white/75 p-3">
+                      <p className="text-[9px] font-black uppercase tracking-[.1em] text-slate-400">Required experience</p>
+                      <p className="mt-1 text-[10px] font-bold text-slate-700">{activeRole.experienceLevel || 'Not specified'}</p>
+                    </div>
+                    <div className="rounded-xl border border-white/80 bg-white/75 p-3">
+                      <p className="text-[9px] font-black uppercase tracking-[.1em] text-slate-400">Weekly availability</p>
+                      <p className="mt-1 text-[10px] font-bold text-slate-700">{activeRole.weeklyHours || activeRole.commitment}</p>
+                    </div>
+                    <div className="rounded-xl border border-white/80 bg-white/75 p-3">
+                      <p className="text-[9px] font-black uppercase tracking-[.1em] text-slate-400">Work arrangement</p>
+                      <p className="mt-1 text-[10px] font-bold text-slate-700">{activeRole.workMode || startup.location || 'To be agreed'}</p>
+                    </div>
+                    <div className="rounded-xl border border-white/80 bg-white/75 p-3">
+                      <p className="text-[9px] font-black uppercase tracking-[.1em] text-slate-400">Duration / start</p>
+                      <p className="mt-1 text-[10px] font-bold text-slate-700">{[activeRole.engagementDuration, activeRole.startTimeline].filter(Boolean).join(' • ') || 'To be agreed'}</p>
+                    </div>
+                  </div>
+                  {activeRole.scope && <div className="mt-3 rounded-xl border border-white/80 bg-white/75 p-3"><p className="text-[9px] font-black uppercase tracking-[.1em] text-violet-700">Scope / milestone</p><p className="mt-1.5 whitespace-pre-line text-[10px] leading-5 text-slate-700">{activeRole.scope}</p></div>}
+                  {activeRole.successCriteria && <div className="mt-2 rounded-xl border border-white/80 bg-white/75 p-3"><p className="text-[9px] font-black uppercase tracking-[.1em] text-emerald-700">Success expectation</p><p className="mt-1.5 whitespace-pre-line text-[10px] leading-5 text-slate-700">{activeRole.successCriteria}</p></div>}
+                  <div className="mt-3 flex flex-wrap gap-1.5">{(activeRole.skills || []).map((skill) => <span key={skill} className="rounded-full border border-violet-100 bg-white px-2.5 py-1 text-[9px] font-bold text-violet-700">{skill}</span>)}</div>
+                </div>
+              )}
               <div className="mornai-book-sync-section-label mt-2"><span>02</span><div><p>Schedule</p><h2>Pick a time that works for you.</h2></div></div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div><label className="mb-2 block text-xs font-extrabold text-slate-600">Preferred date</label><div className="relative"><Calendar className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-violet-500" /><input type="date" required min={getToday()} value={date} onChange={(e) => setDate(e.target.value)} className="mornai-booking-field w-full rounded-2xl py-3.5 pl-11 pr-4 text-sm font-semibold text-slate-800 outline-none" /></div></div>

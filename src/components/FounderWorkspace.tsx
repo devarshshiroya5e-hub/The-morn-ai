@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { postMornAI } from '../lib/mornaiAi';
-import { Startup, User, TaskItem, StartupHistoryLog, RolePost, Appointment, PredictiveInsights, PartnershipMode } from '../types';
+import { Startup, User, TaskItem, StartupHistoryLog, RolePost, RolePartnership, Appointment, PredictiveInsights, PartnershipMode } from '../types';
 import { WebsiteStudio } from './WebsiteStudio';
 import { 
   BrainCircuit, 
@@ -31,6 +31,7 @@ import {
   X
 } from 'lucide-react';
 import { useBodyScrollLock } from '../lib/useBodyScrollLock';
+import { convertLocalToUsd, formatAnyCurrency, getCurrencyOptions, useLocalizedCurrency } from '../lib/currency';
 
 interface FounderWorkspaceProps {
   startup: Startup;
@@ -102,7 +103,30 @@ export const FounderWorkspace: React.FC<FounderWorkspaceProps> = ({
 
   // AI Role Maker state
   const [targetRoleInput, setTargetRoleInput] = useState('');
+  const [roleSkillInput, setRoleSkillInput] = useState('');
+  const [roleSkills, setRoleSkills] = useState<string[]>([]);
+  const [roleExperienceLevel, setRoleExperienceLevel] = useState('');
+  const [roleWeeklyHours, setRoleWeeklyHours] = useState('');
+  const [roleWorkMode, setRoleWorkMode] = useState('');
+  const [roleEngagementDuration, setRoleEngagementDuration] = useState('');
+  const [roleStartTimeline, setRoleStartTimeline] = useState('');
+  const [roleScope, setRoleScope] = useState('');
+  const [roleSuccessCriteria, setRoleSuccessCriteria] = useState('');
+  const [roleMakerError, setRoleMakerError] = useState('');
+  const [rolePublishNotice, setRolePublishNotice] = useState('');
   const [generatedRoleDraft, setGeneratedRoleDraft] = useState<RolePost | null>(null);
+  const { currency: roleCurrency, rates: roleCurrencyRates } = useLocalizedCurrency(currentUser);
+  const roleCurrencyOptions = getCurrencyOptions();
+  const [rolePartnership, setRolePartnership] = useState<RolePartnership>(() => ({
+    mode: 'pay_per_task',
+    label: 'Per task',
+    amount: 500,
+    currencyCode: roleCurrency,
+    unit: 'task',
+    details: '',
+    milestone: '',
+    expectation: '',
+  }));
   const partnershipOptions: Array<{ value: PartnershipMode; label: string }> = [
     { value: 'equity', label: 'Equity' },
     { value: 'pay_on_delivery', label: 'Pay on delivery / milestone' },
@@ -118,6 +142,52 @@ export const FounderWorkspace: React.FC<FounderWorkspaceProps> = ({
     { value: 'helper', label: 'Volunteer / helper' },
     { value: 'custom', label: 'Custom arrangement' },
   ];
+
+  const cashPartnershipModes: PartnershipMode[] = ['pay_per_hour', 'pay_per_task', 'fixed_project', 'pay_on_delivery', 'monthly_salary', 'equity_plus_cash'];
+  const percentagePartnershipModes: PartnershipMode[] = ['equity', 'revenue_share', 'profit_share', 'commission', 'equity_plus_cash'];
+  const roleSkillSuggestions = Array.from(new Set([
+    ...(startup.techStack || []),
+    'Communication', 'Problem solving', 'Project management', 'React', 'TypeScript', 'Python',
+    'Node.js', 'AI / Machine Learning', 'Figma', 'Digital marketing', 'Sales', 'Video editing',
+  ])).filter((skill) => !roleSkills.some((item) => item.toLowerCase() === skill.toLowerCase())).slice(0, 10);
+
+  const addRoleSkill = (value: string) => {
+    const skill = value.trim().replace(/\s+/g, ' ');
+    if (!skill) return;
+    setRoleSkills((previous) => previous.some((item) => item.toLowerCase() === skill.toLowerCase()) ? previous : [...previous, skill]);
+    setRoleSkillInput('');
+    setRoleMakerError('');
+  };
+
+  const updateRolePartnership = (patch: Partial<RolePartnership>) => {
+    setRolePartnership((previous) => ({ ...previous, ...patch }));
+  };
+
+  const resetRoleMaker = () => {
+    setTargetRoleInput('');
+    setRoleSkillInput('');
+    setRoleSkills([]);
+    setRoleExperienceLevel('');
+    setRoleWeeklyHours('');
+    setRoleWorkMode('');
+    setRoleEngagementDuration('');
+    setRoleStartTimeline('');
+    setRoleScope('');
+    setRoleSuccessCriteria('');
+    setRolePartnership({
+      mode: 'pay_per_task',
+      label: 'Per task',
+      amount: 500,
+      currencyCode: roleCurrency,
+      unit: 'task',
+      details: '',
+      milestone: '',
+      expectation: '',
+    });
+    setRoleMakerError('');
+    setRolePublishNotice('');
+    setGeneratedRoleDraft(null);
+  };
 
   // Task delegation state
   const [selectedAssigneeId, setSelectedAssigneeId] = useState<string>(startup.members[1]?.userId || '');
@@ -193,53 +263,119 @@ export const FounderWorkspace: React.FC<FounderWorkspaceProps> = ({
     setShowAddLogModal(false);
   };
 
-  // 3. Trigger AI Role Post Generator
+  // Generate the candidate-facing copy from the full founder brief, then publish it immediately.
   const handleGenerateRolePost = async () => {
+    const title = targetRoleInput.trim();
+    const mode = rolePartnership.mode;
+    const percentage = Number(rolePartnership.equityPercent || 0);
+    const amount = Number(rolePartnership.amount || 0);
+    if (title.length < 3) return setRoleMakerError('Enter a role title with at least 3 characters.');
+    if (roleSkills.length === 0) return setRoleMakerError('Add at least one required skill.');
+    if (!roleExperienceLevel || !roleWeeklyHours || !roleWorkMode || !roleEngagementDuration || !roleStartTimeline) return setRoleMakerError('Complete the five selection questions before generating the role.');
+    if (roleScope.trim().length < 20) return setRoleMakerError('Describe the role scope in at least 20 characters.');
+    if (roleSuccessCriteria.trim().length < 15) return setRoleMakerError('Add a measurable success expectation in at least 15 characters.');
+    if (percentagePartnershipModes.includes(mode) && (!Number.isFinite(percentage) || percentage <= 0 || percentage > 100)) return setRoleMakerError('Enter a percentage greater than 0 and no more than 100.');
+    if (['equity', 'equity_plus_cash'].includes(mode) && !rolePartnership.shareSplit?.trim()) return setRoleMakerError('Describe the ownership / share split for this equity offer.');
+    if (cashPartnershipModes.includes(mode) && (!Number.isFinite(amount) || amount <= 0)) return setRoleMakerError('Enter the cash amount for the selected payment method.');
+    if ((mode === 'custom' || mode === 'work_exchange' || mode === 'helper') && !rolePartnership.details?.trim()) return setRoleMakerError('Describe the custom, exchange or helper arrangement.');
+
     setIsGeneratingRole(true);
+    setRoleMakerError('');
+    setRolePublishNotice('');
     try {
       const data = await postMornAI<any>('generate-role-post', {
-          startup,
-          targetRoleTitle: targetRoleInput.trim() || undefined,
-        });
-      if (data.rolePost) {
-        const draft: RolePost = {
-          id: `role-${Date.now()}`,
-          startupId: startup.id,
-          startupName: startup.name,
-          startupLogo: startup.logo,
-          title: data.rolePost.title,
-          type: data.rolePost.type || 'Equity + Stipend',
-          equityRange: data.rolePost.equityRange || '1.5% - 3.0%',
-          stipendRange: data.rolePost.stipendRange || '$2,000 / milestone',
-          commitment: data.rolePost.commitment || '15-20 hrs/week',
-          skills: data.rolePost.skills || ['React', 'TypeScript'],
-          description: data.rolePost.description || 'Core contributor position',
-          responsibilities: data.rolePost.responsibilities || ['Own phase deliverables'],
-          idealCandidate: data.rolePost.idealCandidate || 'Energetic startup builder',
-          postedDate: new Date().toISOString().split('T')[0],
-          applicantCount: 0,
-          status: 'open',
-          partnership: { mode: 'pay_per_task', label: 'Pay per work / task', amountUsd: 150, unit: 'task', details: '', expectation: '' },
-        };
-        setGeneratedRoleDraft(draft);
-      }
+        startup,
+        targetRoleTitle: title,
+        roleRequirements: {
+          title,
+          skills: roleSkills,
+          experienceLevel: roleExperienceLevel,
+          weeklyHours: roleWeeklyHours,
+          workMode: roleWorkMode,
+          engagementDuration: roleEngagementDuration,
+          startTimeline: roleStartTimeline,
+          scope: roleScope.trim(),
+          successCriteria: roleSuccessCriteria.trim(),
+        },
+        partnership: rolePartnership,
+      });
+      if (!data?.rolePost) throw new Error('MornAI did not return a role description. Please try again.');
+
+      const label = partnershipOptions.find((option) => option.value === mode)?.label || rolePartnership.label;
+      const normalizedPartnership: RolePartnership = {
+        ...rolePartnership,
+        label,
+        currencyCode: rolePartnership.currencyCode || roleCurrency,
+        amount: cashPartnershipModes.includes(mode) ? amount : undefined,
+        amountUsd: cashPartnershipModes.includes(mode) ? convertLocalToUsd(amount, rolePartnership.currencyCode || roleCurrency, roleCurrencyRates) : undefined,
+        expectation: roleSuccessCriteria.trim(),
+      };
+      const amountLabel = cashPartnershipModes.includes(mode) && amount > 0
+        ? formatAnyCurrency(amount, normalizedPartnership.currencyCode || roleCurrency)
+        : '';
+      const percentageLabel = percentagePartnershipModes.includes(mode) && percentage > 0 ? percentage + '%' : '';
+      const rolePaymentSummary = [label, amountLabel, percentageLabel].filter(Boolean).join(' • ');
+      const draft: RolePost = {
+        id: `role-${startup.id}-${Date.now()}`,
+        startupId: startup.id,
+        startupName: startup.name,
+        startupLogo: startup.logo,
+        startupCoverImage: startup.coverImage,
+        title,
+        type: label,
+        equityRange: ['equity', 'equity_plus_cash'].includes(mode) ? (percentageLabel || 'Founder-defined') : 'Not applicable',
+        stipendRange: rolePaymentSummary || label,
+        commitment: roleWeeklyHours + ' / week • ' + roleWorkMode,
+        skills: roleSkills,
+        description: String(data.rolePost.description || '').trim(),
+        responsibilities: Array.isArray(data.rolePost.responsibilities) ? data.rolePost.responsibilities.filter((item: unknown) => typeof item === 'string').slice(0, 6) : [],
+        idealCandidate: String(data.rolePost.idealCandidate || (roleExperienceLevel + ' experience with ' + roleSkills.slice(0, 4).join(', '))).trim(),
+        experienceLevel: roleExperienceLevel,
+        weeklyHours: roleWeeklyHours,
+        workMode: roleWorkMode,
+        engagementDuration: roleEngagementDuration,
+        startTimeline: roleStartTimeline,
+        scope: roleScope.trim(),
+        successCriteria: roleSuccessCriteria.trim(),
+        postedDate: new Date().toISOString().split('T')[0],
+        applicantCount: 0,
+        status: 'open',
+        partnership: normalizedPartnership,
+      };
+
+      const updated: Startup = {
+        ...startup,
+        openRoles: [draft, ...(startup.openRoles || [])],
+      };
+      await onUpdateStartup(updated);
+      setGeneratedRoleDraft(draft);
+      setRolePublishNotice('Published to Network. This role is now attached to ' + startup.name + ' and visible in its open opportunities.');
+      setTargetRoleInput('');
+      setRoleSkillInput('');
+      setRoleSkills([]);
+      setRoleExperienceLevel('');
+      setRoleWeeklyHours('');
+      setRoleWorkMode('');
+      setRoleEngagementDuration('');
+      setRoleStartTimeline('');
+      setRoleScope('');
+      setRoleSuccessCriteria('');
+      setRolePartnership({
+        mode: 'pay_per_task',
+        label: 'Per task',
+        amount: 500,
+        currencyCode: roleCurrency,
+        unit: 'task',
+        details: '',
+        milestone: '',
+        expectation: '',
+      });
     } catch (err) {
-      console.error('Failed to generate role:', err);
+      console.error('Failed to generate and publish role:', err);
+      setRoleMakerError(err instanceof Error ? err.message : 'Could not generate and publish this role. Please try again.');
     } finally {
       setIsGeneratingRole(false);
     }
-  };
-
-  // Publish Draft Role to Startup Feed
-  const handlePublishRoleDraft = () => {
-    if (!generatedRoleDraft) return;
-    const updated = {
-      ...startup,
-      openRoles: [generatedRoleDraft, ...startup.openRoles],
-    };
-    onUpdateStartup(updated);
-    setGeneratedRoleDraft(null);
-    setTargetRoleInput('');
   };
 
   // 4. Automatically Delegate Tasks with AI
@@ -841,169 +977,245 @@ export const FounderWorkspace: React.FC<FounderWorkspaceProps> = ({
       {/* TAB 4: AI ROLE POST MAKER */}
       {activeTab === 'roles' && (
         <div className="space-y-6">
-          
-          <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
-            <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-indigo-600" />
-              AI Role Post Maker
-            </h3>
-            <p className="text-xs text-slate-500 mt-1 max-w-xl">
-              Tell the AI what capability your startup needs or let it analyze your roadmap gaps to generate an optimized, high-converting role posting with equity and milestone stipend terms.
-            </p>
-
-            <div className="mt-4 flex flex-col sm:flex-row gap-3">
-              <input
-                type="text"
-                placeholder="e.g. Lead Full-Stack AI Engineer, Growth Marketer, Smart Contract Specialist..."
-                value={targetRoleInput}
-                onChange={(e) => setTargetRoleInput(e.target.value)}
-                className="flex-1 px-3.5 py-2 text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-indigo-500 focus:outline-none"
-              />
-              <button
-                id="generate-role-draft-btn"
-                onClick={handleGenerateRolePost}
-                disabled={isGeneratingRole}
-                className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold rounded-xl shadow-sm transition-colors flex items-center justify-center gap-2 whitespace-nowrap"
-              >
-                <BrainCircuit className={`w-4 h-4 ${isGeneratingRole ? 'animate-spin' : ''}`} />
-                {isGeneratingRole ? 'Drafting Role...' : 'Generate Role with AI'}
-              </button>
+          <section className="overflow-hidden rounded-[26px] border border-violet-200 bg-white shadow-sm">
+            <div className="relative flex min-h-[116px] items-end overflow-hidden bg-slate-900 p-5 sm:p-6">
+              {startup.coverImage && <img src={startup.coverImage} alt="" className="absolute inset-0 h-full w-full object-cover opacity-50" />}
+              <div className="absolute inset-0 bg-gradient-to-r from-slate-950/90 via-indigo-950/70 to-violet-900/40" />
+              <div className="relative flex min-w-0 items-center gap-3 text-white">
+                <img src={startup.logo} alt="" className="h-12 w-12 shrink-0 rounded-2xl border border-white/30 bg-white object-cover p-1 shadow-lg" />
+                <div className="min-w-0">
+                  <p className="text-[9px] font-black uppercase tracking-[.18em] text-violet-200">Hiring for this startup</p>
+                  <h3 className="truncate text-lg font-black sm:text-xl">{startup.name}</h3>
+                  <p className="truncate text-[10px] font-semibold text-white/75">{startup.industry} • {startup.stage} • {startup.location || 'Remote'}</p>
+                </div>
+              </div>
             </div>
-          </div>
 
-          {/* Role Draft Preview if available */}
-          {generatedRoleDraft && (
-            <div className="bg-indigo-50/70 border-2 border-indigo-400 p-6 rounded-2xl space-y-4 animate-in fade-in">
-              <div className="flex items-center justify-between">
-                <span className="px-2 py-0.5 text-[11px] font-bold bg-indigo-600 text-white rounded">
-                  AI Draft Ready for Review
-                </span>
-                <span className="text-xs font-semibold text-indigo-800">
-                  {generatedRoleDraft.type}
-                </span>
+            <div className="space-y-5 p-4 sm:p-6">
+              <div>
+                <div className="flex items-center gap-2">
+                  <Sparkles className="h-5 w-5 text-violet-600" />
+                  <h3 className="text-base font-black text-slate-950">AI Role Post Maker</h3>
+                </div>
+                <p className="mt-1 max-w-2xl text-xs leading-5 text-slate-500">Set the actual requirements and offer first. MornAI writes the candidate-facing role post from your startup context and publishes it directly to Network after generation.</p>
               </div>
 
-              <h4 className="text-lg font-bold text-slate-900">{generatedRoleDraft.title}</h4>
-              <p className="text-xs text-slate-700 leading-relaxed">{generatedRoleDraft.description}</p>
+              <section className="rounded-2xl border border-violet-100 bg-violet-50/50 p-4">
+                <p className="text-[10px] font-black uppercase tracking-[.14em] text-violet-700">01 · Role and skills</p>
+                <label className="mt-3 block text-[11px] font-extrabold text-slate-700">What role are you hiring for?</label>
+                <input
+                  type="text"
+                  value={targetRoleInput}
+                  onChange={(event) => setTargetRoleInput(event.target.value)}
+                  placeholder="e.g. Full-Stack Developer, AI Engineer, Growth Marketer..."
+                  className="mt-1.5 w-full rounded-xl border border-violet-200 bg-white px-3.5 py-3 text-sm font-semibold text-slate-900 outline-none focus:border-violet-400 focus:ring-2 focus:ring-violet-100"
+                />
 
-              <div className="grid grid-cols-1 gap-4 text-xs">
-                <div>
-                  <span className="font-bold text-slate-900 block mb-1">Key Deliverables:</span>
-                  <ul className="list-disc pl-4 space-y-1 text-slate-600">
-                    {(generatedRoleDraft.responsibilities || []).map((r, i) => (
-                      <li key={i}>{r}</li>
-                    ))}
-                  </ul>
+                <label className="mt-4 block text-[11px] font-extrabold text-slate-700">Required skills</label>
+                <div className="mt-1.5 flex gap-2">
+                  <input
+                    value={roleSkillInput}
+                    onChange={(event) => setRoleSkillInput(event.target.value)}
+                    onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addRoleSkill(roleSkillInput); } }}
+                    placeholder="Type a skill and press Enter"
+                    className="min-w-0 flex-1 rounded-xl border border-violet-200 bg-white px-3 py-2.5 text-xs outline-none focus:border-violet-400"
+                  />
+                  <button type="button" onClick={() => addRoleSkill(roleSkillInput)} className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-violet-700 px-3 py-2.5 text-xs font-black text-white hover:bg-violet-800"><PlusCircle className="h-3.5 w-3.5" /> Add</button>
                 </div>
-                <div className="rounded-2xl border border-indigo-100 bg-white/80 p-4">
-                  <span className="font-bold text-slate-900 block mb-2">Founder-selected partnership</span>
-                  <div className="grid gap-3 sm:grid-cols-3">
-                    <select
-                      value={generatedRoleDraft.partnership?.mode || 'pay_per_task'}
-                      onChange={(e) => {
-                        const mode = e.target.value as PartnershipMode;
-                        const label = partnershipOptions.find((item) => item.value === mode)?.label || mode;
-                        setGeneratedRoleDraft((current) => current ? ({
-                          ...current,
-                          type: label,
-                          partnership: { ...(current.partnership || { mode: 'pay_per_task', label: 'Pay per work / task' }), mode, label },
-                        }) : current);
-                      }}
-                      className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 outline-none"
-                    >
-                      {partnershipOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-                    </select>
-                    <input
-                      type="number"
-                      min="0"
-                      value={generatedRoleDraft.partnership?.amountUsd ?? ''}
-                      onChange={(e) => setGeneratedRoleDraft((current) => current ? ({
-                        ...current,
-                        partnership: { ...(current.partnership || { mode: 'pay_per_task', label: 'Pay per work / task' }), amountUsd: Number(e.target.value) }
-                      }) : current)}
-                      placeholder="Cash amount (USD base)"
-                      className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs outline-none"
-                    />
-                    <input
-                      value={generatedRoleDraft.partnership?.details || ''}
-                      onChange={(e) => setGeneratedRoleDraft((current) => current ? ({
-                        ...current,
-                        partnership: { ...(current.partnership || { mode: 'pay_per_task', label: 'Pay per work / task' }), details: e.target.value }
-                      }) : current)}
-                      placeholder="Terms / work exchange / success condition"
-                      className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs outline-none"
-                    />
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {roleSkillSuggestions.map((skill) => (
+                    <button type="button" key={skill} onClick={() => addRoleSkill(skill)} className="rounded-full border border-violet-200 bg-white px-2.5 py-1 text-[10px] font-bold text-violet-700 hover:bg-violet-100">+ {skill}</button>
+                  ))}
+                </div>
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {roleSkills.map((skill) => (
+                    <span key={skill} className="inline-flex items-center gap-1 rounded-full bg-slate-900 px-2.5 py-1.5 text-[10px] font-bold text-white">
+                      {skill}
+                      <button type="button" onClick={() => setRoleSkills((previous) => previous.filter((item) => item !== skill))} aria-label={'Remove ' + skill} className="ml-1 text-slate-300 hover:text-white">×</button>
+                    </span>
+                  ))}
+                  {roleSkills.length === 0 && <span className="text-[10px] text-slate-400">No skills selected yet. Add at least one.</span>}
+                </div>
+              </section>
+
+              <section className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
+                <p className="text-[10px] font-black uppercase tracking-[.14em] text-violet-700">02 · Hiring requirements</p>
+                <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  <RoleSelect label="Required experience" value={roleExperienceLevel} onChange={setRoleExperienceLevel} options={['Entry level / Student','Less than 1 year','1–2 years','3–5 years','5+ years','Senior / Lead']} />
+                  <RoleSelect label="Hours available per week" value={roleWeeklyHours} onChange={setRoleWeeklyHours} options={['Under 5 hours','5–10 hours','10–20 hours','20–30 hours','30–40 hours','40+ hours']} />
+                  <RoleSelect label="Work arrangement" value={roleWorkMode} onChange={setRoleWorkMode} options={['Remote','Hybrid','On-site','Flexible']} />
+                  <RoleSelect label="Engagement duration" value={roleEngagementDuration} onChange={setRoleEngagementDuration} options={['One-time task','Short project (2–4 weeks)','1–3 months','3–6 months','6–12 months','Ongoing / Long-term']} />
+                  <RoleSelect label="Expected start" value={roleStartTimeline} onChange={setRoleStartTimeline} options={['Immediately','Within 1 week','Within 2–4 weeks','Flexible / To be agreed']} />
+                </div>
+              </section>
+
+              <section className="rounded-2xl border border-slate-200 bg-white p-4">
+                <p className="text-[10px] font-black uppercase tracking-[.14em] text-violet-700">03 · Scope and success</p>
+                <label className="mt-3 block text-[11px] font-extrabold text-slate-700">Scope / first milestone</label>
+                <textarea value={roleScope} onChange={(event) => setRoleScope(event.target.value)} rows={4} placeholder="Describe the actual work, deliverables, responsibilities and the first milestone the contributor owns." className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-xs leading-5 text-slate-800 outline-none focus:border-violet-300 focus:ring-2 focus:ring-violet-50" />
+                <label className="mt-3 block text-[11px] font-extrabold text-slate-700">Success expectation</label>
+                <textarea value={roleSuccessCriteria} onChange={(event) => setRoleSuccessCriteria(event.target.value)} rows={3} placeholder="What measurable result means this role is successful? e.g. Ship a production-ready dashboard with documented tests." className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3 text-xs leading-5 text-slate-800 outline-none focus:border-violet-300 focus:ring-2 focus:ring-violet-50" />
+              </section>
+
+              <section className="rounded-2xl border border-violet-200 bg-violet-50/50 p-4">
+                <div>
+                  <p className="text-[10px] font-black uppercase tracking-[.14em] text-violet-700">04 · Partnership and payment</p>
+                  <h4 className="mt-1 text-sm font-black text-slate-950">Choose the exact compensation model for this role</h4>
+                  <p className="mt-1 text-[10px] leading-5 text-slate-500">The terms you choose are saved exactly with the role. MornAI will write the post without changing your amount, currency, equity or share percentage.</p>
+                </div>
+                <label className="mt-3 block text-[11px] font-extrabold text-slate-700">Payment / partnership type</label>
+                <select
+                  value={rolePartnership.mode}
+                  onChange={(event) => {
+                    const mode = event.target.value as PartnershipMode;
+                    const label = partnershipOptions.find((option) => option.value === mode)?.label || mode;
+                    const unit = mode === 'pay_per_hour' ? 'hour' : mode === 'pay_per_task' ? 'task' : mode === 'fixed_project' ? 'project' : mode === 'monthly_salary' ? 'month' : mode === 'pay_on_delivery' ? 'milestone' : undefined;
+                    setRolePartnership((previous) => ({ ...previous, mode, label, unit, currencyCode: previous.currencyCode || roleCurrency }));
+                  }}
+                  className="mt-1.5 w-full rounded-xl border border-violet-200 bg-white px-3 py-3 text-xs font-bold text-slate-800 outline-none focus:border-violet-400"
+                >
+                  {partnershipOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                </select>
+
+                {cashPartnershipModes.includes(rolePartnership.mode) && (
+                  <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_230px]">
+                    <label className="block text-[10px] font-black uppercase tracking-[.1em] text-slate-500">
+                      Money amount
+                      <input type="number" min="0" step="0.01" value={rolePartnership.amount ?? ''} onChange={(event) => updateRolePartnership({ amount: event.target.value === '' ? undefined : Number(event.target.value) })} placeholder="Enter exact amount" className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-xs font-semibold normal-case tracking-normal text-slate-800 outline-none focus:border-violet-300" />
+                    </label>
+                    <label className="block text-[10px] font-black uppercase tracking-[.1em] text-slate-500">
+                      Currency
+                      <select value={rolePartnership.currencyCode || roleCurrency} onChange={(event) => updateRolePartnership({ currencyCode: event.target.value })} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-xs font-bold normal-case tracking-normal text-slate-800 outline-none focus:border-violet-300">
+                        {roleCurrencyOptions.map((option) => <option key={option.code} value={option.code}>{option.label}</option>)}
+                      </select>
+                    </label>
                   </div>
-                  <p className="mt-2 text-[10px] text-slate-500">This exact partnership is published with the role and shown before a contributor applies.</p>
-                </div>
-                <div>
-                  <span className="font-bold text-slate-900 block mb-1">AI draft compensation:</span>
-                  <p className="text-slate-600">Equity: {generatedRoleDraft.equityRange} • Stipend: {generatedRoleDraft.stipendRange} • Commitment: {generatedRoleDraft.commitment}</p>
-                </div>
-              </div>
+                )}
 
-              <div className="flex items-center justify-end gap-3 pt-2">
+                {percentagePartnershipModes.includes(rolePartnership.mode) && (
+                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                    <label className="block text-[10px] font-black uppercase tracking-[.1em] text-slate-500">
+                      {rolePartnership.mode === 'equity' || rolePartnership.mode === 'equity_plus_cash' ? 'Equity offered' : rolePartnership.mode === 'revenue_share' ? 'Revenue share' : rolePartnership.mode === 'profit_share' ? 'Profit share' : 'Sales commission'}
+                      <span className="mt-1.5 flex overflow-hidden rounded-xl border border-slate-200 bg-white">
+                        <input type="number" min="0" max="100" step="0.01" value={rolePartnership.equityPercent || ''} onChange={(event) => updateRolePartnership({ equityPercent: event.target.value })} placeholder="e.g. 2.5" className="min-w-0 flex-1 bg-white px-3 py-3 text-xs font-semibold normal-case tracking-normal text-slate-800 outline-none" />
+                        <span className="grid place-items-center bg-slate-100 px-3 text-xs font-black text-slate-500">%</span>
+                      </span>
+                    </label>
+                    {(rolePartnership.mode === 'equity' || rolePartnership.mode === 'equity_plus_cash') && (
+                      <label className="block text-[10px] font-black uppercase tracking-[.1em] text-slate-500">
+                        Ownership / share split
+                        <input value={rolePartnership.shareSplit || ''} onChange={(event) => updateRolePartnership({ shareSplit: event.target.value })} placeholder="e.g. 2% contributor pool; founders retain balance" className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-xs font-semibold normal-case tracking-normal text-slate-800 outline-none focus:border-violet-300" />
+                      </label>
+                    )}
+                    {(rolePartnership.mode === 'equity' || rolePartnership.mode === 'equity_plus_cash') && (
+                      <label className="block text-[10px] font-black uppercase tracking-[.1em] text-slate-500 sm:col-span-2">
+                        Vesting schedule / equity conditions
+                        <input value={rolePartnership.vestingSchedule || ''} onChange={(event) => updateRolePartnership({ vestingSchedule: event.target.value })} placeholder="e.g. 4 years with a 1-year cliff, subject to legal agreement" className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-xs font-semibold normal-case tracking-normal text-slate-800 outline-none focus:border-violet-300" />
+                      </label>
+                    )}
+                  </div>
+                )}
+
+                {['pay_on_delivery','pay_per_task','fixed_project','monthly_salary'].includes(rolePartnership.mode) && (
+                  <label className="mt-3 block text-[10px] font-black uppercase tracking-[.1em] text-slate-500">
+                    Payment milestone / schedule
+                    <input value={rolePartnership.milestone || ''} onChange={(event) => updateRolePartnership({ milestone: event.target.value })} placeholder="e.g. 50% at kickoff, 50% after approved delivery" className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-xs font-semibold normal-case tracking-normal text-slate-800 outline-none focus:border-violet-300" />
+                  </label>
+                )}
+
+                <label className="mt-3 block text-[10px] font-black uppercase tracking-[.1em] text-slate-500">
+                  {rolePartnership.mode === 'equity' ? 'Ownership scope / role terms' : rolePartnership.mode === 'work_exchange' ? 'Work exchange details' : rolePartnership.mode === 'helper' ? 'Volunteer / helper arrangement' : rolePartnership.mode === 'custom' ? 'Custom arrangement details' : 'Additional payment / partnership terms'}
+                  <textarea value={rolePartnership.details || ''} onChange={(event) => updateRolePartnership({ details: event.target.value })} rows={2} placeholder={rolePartnership.mode === 'equity' ? 'Explain what ownership applies to and any conditions.' : 'Explain any conditions, payment triggers, exchange or special terms.'} className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-xs font-medium normal-case leading-5 tracking-normal text-slate-800 outline-none focus:border-violet-300" />
+                </label>
+                <div className="mt-3 rounded-xl border border-violet-100 bg-white px-3 py-2.5 text-[10px] leading-5 text-slate-600">
+                  <b className="text-slate-800">Selected offer:</b> {partnershipOptions.find((option) => option.value === rolePartnership.mode)?.label || rolePartnership.label}
+                  {cashPartnershipModes.includes(rolePartnership.mode) && rolePartnership.amount ? ' • ' + formatAnyCurrency(rolePartnership.amount, rolePartnership.currencyCode || roleCurrency) : ''}
+                  {rolePartnership.equityPercent ? ' • ' + rolePartnership.equityPercent + '%' : ''}
+                  {rolePartnership.shareSplit ? ' • ' + rolePartnership.shareSplit : ''}
+                </div>
+              </section>
+
+              {roleMakerError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-[11px] font-semibold text-rose-700">{roleMakerError}</p>}
+              {rolePublishNotice && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-[11px] font-semibold text-emerald-800">{rolePublishNotice}</p>}
+
+              <div className="flex flex-col justify-between gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center">
+                <p className="text-[10px] leading-5 text-slate-500">Your selected requirements, offer and startup context will be attached to the post. Generation publishes it immediately to your startup's Network listing.</p>
                 <button
-                  onClick={() => setGeneratedRoleDraft(null)}
-                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-white rounded-lg transition-colors"
+                  id="generate-role-draft-btn"
+                  type="button"
+                  onClick={() => void handleGenerateRolePost()}
+                  disabled={isGeneratingRole}
+                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-700 to-indigo-700 px-5 py-3 text-xs font-extrabold text-white shadow-lg shadow-violet-200 transition hover:-translate-y-0.5 hover:shadow-xl disabled:cursor-wait disabled:opacity-55"
                 >
-                  Discard
-                </button>
-                <button
-                  id="publish-role-btn"
-                  onClick={handlePublishRoleDraft}
-                  className="px-5 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg shadow-sm transition-colors flex items-center gap-1.5"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  Publish to THE MORN AI Feed
+                  <BrainCircuit className={isGeneratingRole ? 'h-4 w-4 animate-spin' : 'h-4 w-4'} />
+                  {isGeneratingRole ? 'Generating and publishing…' : 'Generate role with AI'}
                 </button>
               </div>
             </div>
+          </section>
+
+          {generatedRoleDraft && (
+            <section className="overflow-hidden rounded-[24px] border border-emerald-200 bg-white shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-100 bg-emerald-50/80 px-5 py-3">
+                <span className="inline-flex items-center gap-2 text-[10px] font-black uppercase tracking-[.12em] text-emerald-800"><CheckCircle2 className="h-4 w-4" /> Published in Network</span>
+                <span className="text-[10px] font-bold text-emerald-700">{generatedRoleDraft.type}</span>
+              </div>
+              <div className="p-5">
+                <div className="flex items-start gap-3">
+                  <img src={generatedRoleDraft.startupLogo || startup.logo} alt="" className="h-12 w-12 shrink-0 rounded-2xl border border-slate-100 bg-white object-cover" />
+                  <div className="min-w-0 flex-1">
+                    <h4 className="text-base font-black text-slate-950">{generatedRoleDraft.title}</h4>
+                    <p className="mt-0.5 text-[10px] font-semibold text-slate-500">{generatedRoleDraft.startupName} • {generatedRoleDraft.experienceLevel} • {generatedRoleDraft.weeklyHours} / week • {generatedRoleDraft.workMode}</p>
+                  </div>
+                </div>
+                <p className="mt-4 text-xs leading-6 text-slate-600">{generatedRoleDraft.description}</p>
+                <div className="mt-3 flex flex-wrap gap-1.5">{generatedRoleDraft.skills.map((skill) => <span key={skill} className="rounded-full bg-violet-50 px-2.5 py-1 text-[9px] font-bold text-violet-700">{skill}</span>)}</div>
+                <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                  <div className="rounded-xl bg-slate-50 p-3"><p className="text-[9px] font-black uppercase tracking-[.12em] text-slate-400">Scope / milestone</p><p className="mt-1.5 whitespace-pre-line text-[10px] leading-5 text-slate-700">{generatedRoleDraft.scope}</p></div>
+                  <div className="rounded-xl bg-slate-50 p-3"><p className="text-[9px] font-black uppercase tracking-[.12em] text-slate-400">Success expectation</p><p className="mt-1.5 whitespace-pre-line text-[10px] leading-5 text-slate-700">{generatedRoleDraft.successCriteria}</p></div>
+                </div>
+                <div className="mt-4 flex flex-wrap gap-2 text-[9px] font-bold text-slate-600">
+                  <span className="rounded-full bg-slate-100 px-2.5 py-1.5">{generatedRoleDraft.engagementDuration}</span>
+                  <span className="rounded-full bg-slate-100 px-2.5 py-1.5">Starts: {generatedRoleDraft.startTimeline}</span>
+                  <span className="rounded-full bg-slate-100 px-2.5 py-1.5">{generatedRoleDraft.idealCandidate}</span>
+                </div>
+                <button type="button" onClick={resetRoleMaker} className="mt-4 rounded-xl border border-violet-200 bg-white px-4 py-2.5 text-[10px] font-black text-violet-700 hover:bg-violet-50">Create another role</button>
+              </div>
+            </section>
           )}
 
-          {/* Currently Published Roles */}
-          <div className="space-y-4">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block">
-              Active Published Roles ({startup.openRoles?.length || 0})
-            </span>
-
-            {startup.openRoles?.map((role) => (
-              <div
-                key={role.id}
-                className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h4 className="font-bold text-slate-900 text-base">{role.title}</h4>
-                    <span className="px-2 py-0.5 text-[10px] font-semibold bg-emerald-100 text-emerald-800 rounded">
-                      {role.type}
-                    </span>
+          <section className="space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-xs font-black uppercase tracking-wider text-slate-500">Published roles ({startup.openRoles?.filter((role) => role.status === 'open').length || 0})</span>
+              <span className="text-[10px] font-semibold text-slate-400">Live in this startup's Network listing</span>
+            </div>
+            {(startup.openRoles || []).filter((role) => role.status === 'open').map((role) => (
+              <article key={role.id} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                <div className="relative h-20 bg-gradient-to-r from-violet-100 to-sky-100">
+                  {role.startupCoverImage && <img src={role.startupCoverImage} alt="" className="h-full w-full object-cover opacity-70" />}
+                  <div className="absolute inset-0 bg-gradient-to-r from-slate-950/65 to-transparent" />
+                  <div className="absolute inset-0 flex items-end p-3"><span className="text-[9px] font-black uppercase tracking-[.12em] text-white">{role.startupName}</span></div>
+                </div>
+                <div className="flex flex-col justify-between gap-3 p-4 sm:flex-row sm:items-center">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2"><h4 className="text-sm font-black text-slate-950">{role.title}</h4><span className="rounded-full bg-emerald-50 px-2 py-1 text-[9px] font-bold text-emerald-700">{role.type}</span></div>
+                    <p className="mt-1 text-[10px] text-slate-500">{role.experienceLevel || 'Experience flexible'} • {role.weeklyHours || role.commitment} • {role.workMode || 'Work mode flexible'} • {role.engagementDuration || 'Duration to agree'}</p>
+                    <p className="mt-1 text-[10px] font-bold text-violet-700">{role.stipendRange}</p>
+                    <div className="mt-2 flex flex-wrap gap-1">{role.skills?.map((skill) => <span key={skill} className="rounded-full bg-slate-100 px-2 py-1 text-[9px] font-semibold text-slate-600">{skill}</span>)}</div>
                   </div>
-                  <p className="text-xs text-slate-500 mt-1">
-                    Equity: {role.equityRange} • Stipend: {role.stipendRange} • {role.commitment}
-                  </p>
-                  <div className="flex flex-wrap gap-1 mt-2">
-                    {role.skills?.map(s => (
-                      <span key={s} className="px-2 py-0.5 bg-slate-100 text-slate-600 rounded text-[11px]">
-                        {s}
-                      </span>
-                    ))}
+                  <div className="flex shrink-0 flex-col gap-1 sm:items-end">
+                    <span className="rounded-lg bg-violet-50 px-2.5 py-1 text-[10px] font-bold text-violet-700">{role.applicantCount} talent inquiries</span>
+                    <span className="text-[9px] text-slate-400">Posted {role.postedDate}</span>
                   </div>
                 </div>
-
-                <div className="text-right flex flex-col sm:items-end justify-between">
-                  <span className="text-xs font-medium text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-lg">
-                    {role.applicantCount} Talent Inquiries
-                  </span>
-                  <span className="text-[11px] text-slate-400 mt-2">Posted {role.postedDate}</span>
-                </div>
-              </div>
+              </article>
             ))}
-          </div>
-
+            {(startup.openRoles || []).filter((role) => role.status === 'open').length === 0 && (
+              <div className="rounded-2xl border-2 border-dashed border-slate-200 bg-white p-7 text-center text-xs text-slate-400">No roles published yet. Complete the brief above and generate your first role.</div>
+            )}
+          </section>
         </div>
       )}
-
       {/* TAB 5: APPOINTMENTS & TALENT SYNCS */}
       {activeTab === 'appointments' && (
         <div className="space-y-6">
@@ -1347,3 +1559,23 @@ export const FounderWorkspace: React.FC<FounderWorkspaceProps> = ({
     </div>
   );
 };
+
+
+const RoleSelect: React.FC<{
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: string[];
+}> = ({ label, value, onChange, options }) => (
+  <label className="block text-[10px] font-black uppercase tracking-[.1em] text-slate-500">
+    {label}
+    <select
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white px-3 py-3 text-xs font-bold normal-case tracking-normal text-slate-800 outline-none focus:border-violet-300 focus:ring-2 focus:ring-violet-50"
+    >
+      <option value="">Select...</option>
+      {options.map((option) => <option key={option} value={option}>{option}</option>)}
+    </select>
+  </label>
+);
