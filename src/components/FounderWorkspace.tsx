@@ -136,28 +136,34 @@ export const FounderWorkspace: React.FC<FounderWorkspaceProps> = ({
       let uploadMimeType = mimeType;
       let uploadExtension = extension || (mimeType === 'image/png' ? 'png' : mimeType === 'image/jpeg' ? 'jpg' : 'webp');
 
-      if (typeof createImageBitmap === 'function') {
-        const bitmap = await createImageBitmap(file);
+      if (typeof createImageBitmap === 'function' && (file.size > 900 * 1024)) {
         try {
-          const maxDimension = imageKind === 'logo' ? 1400 : 2000;
-          const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
-          if (scale < 1 || file.size > 900 * 1024) {
-            const canvas = document.createElement('canvas');
-            canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-            canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-            const context = canvas.getContext('2d');
-            if (context) {
-              context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-              const optimized = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', 0.84));
-              if (optimized && optimized.size > 0 && optimized.size < file.size && optimized.size <= 10 * 1024 * 1024) {
-                uploadBlob = optimized;
-                uploadMimeType = 'image/webp';
-                uploadExtension = 'webp';
+          const bitmap = await createImageBitmap(file);
+          try {
+            const maxDimension = imageKind === 'logo' ? 1400 : 2000;
+            const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
+            if (scale < 1 || file.size > 900 * 1024) {
+              const canvas = document.createElement('canvas');
+              canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+              canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+              const context = canvas.getContext('2d');
+              if (context) {
+                context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+                const optimized = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', 0.84));
+                if (optimized && optimized.size > 0 && optimized.size < file.size && optimized.size <= 10 * 1024 * 1024) {
+                  uploadBlob = optimized;
+                  uploadMimeType = 'image/webp';
+                  uploadExtension = 'webp';
+                }
               }
             }
+          } finally {
+            bitmap.close();
           }
-        } finally {
-          bitmap.close();
+        } catch (optimizationError) {
+          // Some mobile browsers cannot decode a selected image with createImageBitmap.
+          // Keep the original supported file and continue with the resumable upload.
+          console.warn('Image optimization skipped; uploading original file:', optimizationError);
         }
       }
 
