@@ -10,7 +10,6 @@ on:
       - ".firebaserc"
       - "legacy-redirect/**"
       - "firestore.rules"
-      - "storage.rules"
       - "firestore.indexes.json"
       - "package.json"
       - "package-lock.json"
@@ -38,7 +37,19 @@ jobs:
         run: npm install
 
       - name: Build frontend
-        run: npm run build
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          if [ -z "$VITE_SUPABASE_URL" ]; then
+            echo "::error::Missing GitHub repository secret VITE_SUPABASE_URL."
+            exit 1
+          fi
+          if [ -z "$VITE_SUPABASE_PUBLISHABLE_KEY" ]; then
+            echo "::error::Missing GitHub repository secret VITE_SUPABASE_PUBLISHABLE_KEY."
+            exit 1
+          fi
+          npm run build
 
       - name: Authenticate with Google Cloud
         uses: google-github-actions/auth@v2
@@ -48,28 +59,3 @@ jobs:
       - name: Deploy Hosting and Firestore
         run: |
           npx firebase-tools@latest deploy --project themorn-ai --only hosting:primary,firestore:rules,firestore:indexes --non-interactive
-
-      - name: Deploy Storage rules when the project API is enabled
-        shell: bash
-        run: |
-          set +e
-          output="$(npx firebase-tools@latest deploy --project themorn-ai --only storage --non-interactive 2>&1)"
-          result=$?
-          printf '%s\n' "$output"
-
-          if [ "$result" -eq 0 ]; then
-            echo "Firebase Storage rules deployed."
-            exit 0
-          fi
-
-          if printf '%s' "$output" | grep -Fqi "Permissions denied enabling firebasestorage.googleapis.com"; then
-            echo "::error::Storage rules were NOT deployed. A project owner must enable the Firebase Storage API and grant the deploy identity the required Firebase Storage permissions, then rerun this workflow."
-            exit "$result"
-          fi
-
-          if printf '%s' "$output" | grep -Fqi "Permission 'firebasestorage.defaultBucket.get' denied"; then
-            echo "::error::Storage rules were NOT deployed. Grant the deploy service account Cloud Storage for Firebase Viewer (roles/firebasestorage.viewer) or an equivalent role containing firebasestorage.defaultBucket.get, then rerun this workflow."
-            exit "$result"
-          fi
-
-          exit "$result"
