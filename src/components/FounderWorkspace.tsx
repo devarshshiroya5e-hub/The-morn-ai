@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { postMornAI } from '../lib/mornaiAi';
 import { Startup, User, TaskItem, StartupHistoryLog, RolePost, RolePartnership, Appointment, PredictiveInsights, PartnershipMode } from '../types';
 import { WebsiteStudio } from './WebsiteStudio';
+import { InitialAvatar } from './InitialAvatar';
 import { 
   BrainCircuit, 
   Sparkles, 
@@ -681,10 +682,11 @@ export const FounderWorkspace: React.FC<FounderWorkspaceProps> = ({
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           
           <div className="flex items-center gap-4">
-            <img
+            <InitialAvatar
+              name={startup.name}
               src={startup.logo}
-              alt={startup.name}
-              className="w-16 h-16 rounded-2xl object-cover border border-slate-200 shadow-sm"
+              className="w-16 h-16 rounded-2xl border border-slate-200 shadow-sm"
+              textClassName="text-xl font-black"
             />
             <div>
               <div className="flex items-center gap-2">
@@ -1250,7 +1252,7 @@ export const FounderWorkspace: React.FC<FounderWorkspaceProps> = ({
               {startup.coverImage && <img src={startup.coverImage} alt="" className="absolute inset-0 h-full w-full object-cover opacity-50" />}
               <div className="absolute inset-0 bg-gradient-to-r from-slate-950/90 via-indigo-950/70 to-violet-900/40" />
               <div className="relative flex min-w-0 items-center gap-3 text-white">
-                <img src={startup.logo} alt="" className="h-12 w-12 shrink-0 rounded-2xl border border-white/30 bg-white object-cover p-1 shadow-lg" />
+                <InitialAvatar name={startup.name} src={startup.logo} className="h-12 w-12 shrink-0 rounded-2xl border border-white/30 bg-white p-1 shadow-lg" textClassName="text-sm font-black" />
                 <div className="min-w-0">
                   <p className="text-[9px] font-black uppercase tracking-[.18em] text-violet-200">Hiring for this startup</p>
                   <h3 className="truncate text-lg font-black sm:text-xl">{startup.name}</h3>
