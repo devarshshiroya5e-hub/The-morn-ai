@@ -10,7 +10,8 @@ const workspace = fs.readFileSync(path.join(root, "src", "components", "FounderW
 const startupDetails = fs.readFileSync(path.join(root, "src", "components", "StartupDetailModal.tsx"), "utf8");
 const types = fs.readFileSync(path.join(root, "src", "types.ts"), "utf8");
 const app = fs.readFileSync(path.join(root, "src", "App.tsx"), "utf8");
-const storageRules = fs.readFileSync(path.join(root, "storage.rules"), "utf8");
+const supabaseStorage = fs.readFileSync(path.join(root, "src", "lib", "supabaseStorage.ts"), "utf8");
+const deployWorkflow = fs.readFileSync(path.join(root, ".github", "workflows", "firebase-deploy.yml"), "utf8");
 
 test("role post generation has a short provider deadline and server fallback", () => {
   assert.match(server, /requestTimeoutMs:\s*7_000/);
@@ -63,11 +64,25 @@ test("workspace startup details editor covers editable business profile fields",
 });
 
 
-test("workspace brand uploads use authenticated resumable storage and persist the resulting URLs", () => {
+test("workspace brand uploads use Firebase-authenticated Supabase Storage and persist public URLs", () => {
   assert.match(workspace, /auth\.currentUser\.uid !== currentUser\.id/);
-  assert.match(workspace, /uploadBytesResumable/);
+  assert.match(workspace, /uploadStartupBrandAsset\(/);
+  assert.match(workspace, /deleteStartupBrandAssetPath\(/);
+  assert.match(workspace, /deleteStartupBrandAssetByUrl\(/);
   assert.match(workspace, /onUpdateStartup\(updated\)/);
   assert.match(workspace, /setBrandAssetProgress\(progress\)/);
-  assert.match(workspace, /startups\/\$\{startup\.id\}\/brand/);
+  assert.match(supabaseStorage, /VITE_SUPABASE_URL/);
+  assert.match(supabaseStorage, /VITE_SUPABASE_PUBLISHABLE_KEY/);
+  assert.match(supabaseStorage, /Authorization/);
+  assert.match(supabaseStorage, /getIdToken\(false\)/);
+  assert.match(supabaseStorage, /startup-brand-assets/);
+  assert.match(supabaseStorage, /x-upsert', 'false'/);
+  assert.match(supabaseStorage, /\$\{uidFolder\}\/\$\{startupFolder\}\/brand/);
   assert.match(app, /const batch = writeBatch\(db\)/);
+});
+
+test("Firebase deployment injects Supabase browser config and no longer deploys Firebase Storage rules", () => {
+  assert.match(deployWorkflow, /VITE_SUPABASE_URL:\s*\$\{\{\s*secrets\.VITE_SUPABASE_URL\s*\}\}/);
+  assert.match(deployWorkflow, /VITE_SUPABASE_PUBLISHABLE_KEY:\s*\$\{\{\s*secrets\.VITE_SUPABASE_PUBLISHABLE_KEY\s*\}\}/);
+  assert.doesNotMatch(deployWorkflow, /--only storage/);
 });
