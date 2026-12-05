@@ -155,11 +155,11 @@ function buildPublicUrl(baseUrl: string, objectPath: string): string {
   return `${baseUrl}/storage/v1/object/public/${MORNAI_BRAND_BUCKET}/${encodeObjectPath(objectPath)}`;
 }
 
-// Verify the same unauthenticated image request that the browser makes for a
-// public bucket URL. A successful authenticated upload alone does not prove
-// that the returned public URL is readable or contains decodable image bytes.
+// Verify the actual unauthenticated public-object GET and preserve the response
+// details. An Image.onerror event hides the HTTP status and Supabase error body,
+// which makes private-bucket and missing-object failures indistinguishable.
 async function verifyPublicImageUrl(publicUrl: string): Promise<void> {
-  const retryDelays = [0, 600, 1400];
+  const retryDelays = [0, 1200];
   let lastFailure = 'The public image request failed.';
 
   for (let attempt = 0; attempt < retryDelays.length; attempt += 1) {
@@ -167,42 +167,109 @@ async function verifyPublicImageUrl(publicUrl: string): Promise<void> {
       await new Promise((resolve) => window.setTimeout(resolve, retryDelays[attempt]));
     }
 
+    const probeUrl = new URL(publicUrl);
+    probeUrl.searchParams.set('mornai_public_check', Date.now() + '-' + attempt);
+
     try {
-      await new Promise<void>((resolve, reject) => {
-        const image = new Image();
-        const probeUrl = new URL(publicUrl);
-        probeUrl.searchParams.set('mornai_public_check', `${Date.now()}-${attempt}`);
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(() => controller.abort(), 12_000);
+      let response: Response;
+      try {
+        response = await fetch(probeUrl.toString(), {
+          method: 'GET',
+          cache: 'no-store',
+          credentials: 'omit',
+          redirect: 'follow',
+          signal: controller.signal,
+        });
+      } finally {
+        window.clearTimeout(timeoutId);
+      }
 
-        const timeoutId = window.setTimeout(() => {
-          image.onload = null;
-          image.onerror = null;
-          reject(new Error('Timed out while loading the public image URL.'));
-        }, 6000);
+      if (!response.ok) {
+        const responseText = await response.text().catch(() => '');
+        let detail = '';
+        try {
+          const payload = JSON.parse(responseText) as {
+            message?: string;
+            error?: string;
+            error_description?: string;
+            statusCode?: string | number;
+            code?: string;
+          };
+          detail = payload.message || payload.error_description || payload.error || payload.code || '';
+        } catch {
+          detail = responseText.replace(/\s+/g, ' ').slice(0, 240);
+        }
 
-        image.onload = () => {
-          window.clearTimeout(timeoutId);
-          if (image.naturalWidth > 0 && image.naturalHeight > 0) {
-            resolve();
-          } else {
-            reject(new Error('The public URL returned an image with no readable dimensions.'));
-          }
-        };
+        throw new Error(
+          'Public URL returned HTTP ' + response.status +
+          (response.statusText ? ' (' + response.statusText + ')' : '') + '.' +
+          (detail ? ' Supabase response: ' + detail : '')
+        );
+      }
 
-        image.onerror = () => {
-          window.clearTimeout(timeoutId);
-          reject(new Error('The public image URL could not be loaded. Confirm the bucket is public and the uploaded object exists.'));
-        };
+      const contentType = response.headers.get('content-type') || '';
+      if (!contentType.toLowerCase().startsWith('image/')) {
+        const responseText = await response.text().catch(() => '');
+        throw new Error(
+          'Public URL returned HTTP ' + response.status +
+          ' but its Content-Type was "' + (contentType || 'missing') + '", not an image.' +
+          (responseText ? ' Response: ' + responseText.replace(/\s+/g, ' ').slice(0, 180) : '')
+        );
+      }
 
-        image.src = probeUrl.toString();
-      });
+      const imageBlob = await response.blob();
+      if (!imageBlob.size) {
+        throw new Error('The public URL returned an empty image file.');
+      }
+
+      const objectUrl = URL.createObjectURL(imageBlob);
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const image = new Image();
+          const decodeTimeoutId = window.setTimeout(() => {
+            image.onload = null;
+            image.onerror = null;
+            reject(new Error('The public URL returned image bytes, but the browser could not decode them before timeout.'));
+          }, 6000);
+
+          image.onload = () => {
+            window.clearTimeout(decodeTimeoutId);
+            if (image.naturalWidth > 0 && image.naturalHeight > 0) {
+              resolve();
+            } else {
+              reject(new Error('The public URL returned image bytes with no readable dimensions.'));
+            }
+          };
+
+          image.onerror = () => {
+            window.clearTimeout(decodeTimeoutId);
+            reject(new Error('Supabase returned HTTP 200, but the downloaded file is not a decodable image.'));
+          };
+
+          image.src = objectUrl;
+        });
+      } finally {
+        URL.revokeObjectURL(objectUrl);
+      }
+
       return;
     } catch (error) {
-      lastFailure = error instanceof Error ? error.message : String(error);
+      lastFailure = error instanceof Error
+        ? error.name === 'AbortError'
+          ? 'The public image request timed out after 12 seconds.'
+          : error.message
+        : String(error);
+
+      // A missing object or private bucket will not recover on a retry.
+      if (/HTTP 4\d{2}/.test(lastFailure)) break;
     }
   }
 
   const failure = new Error(
-    `Supabase accepted the upload, but its public image URL is not displaying. ${lastFailure} Public URL: ${publicUrl}`
+    'Supabase accepted the upload, but the public image URL could not be verified. ' +
+    lastFailure + ' Public URL: ' + publicUrl
   ) as SupabaseStorageError;
   failure.code = 'supabase/public-image-unavailable';
   throw failure;
@@ -314,12 +381,10 @@ export async function uploadStartupBrandAsset({
   try {
     await verifyPublicImageUrl(publicUrl);
   } catch (verificationError) {
-    // Do not persist a URL that cannot be displayed. Clean up the object rather
-    // than leave unusable files behind when users retry their upload.
-    await deleteStartupBrandAssetPath(objectPath, ownerUid).catch((cleanupError) => {
-      console.warn('Could not clean up an image whose public URL failed verification:', cleanupError);
-    });
-    console.error('MornAI public image verification failed:', publicUrl, verificationError);
+    // Preserve the uploaded object on verification failure. Automatically
+    // deleting it hides whether Storage created the object and prevents useful
+    // diagnostics in the Supabase dashboard.
+    console.error('MornAI public image verification failed:', { objectPath, publicUrl, error: verificationError });
     throw verificationError;
   }
 
