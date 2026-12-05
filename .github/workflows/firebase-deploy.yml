@@ -63,13 +63,13 @@ jobs:
           fi
 
           if printf '%s' "$output" | grep -Fqi "Permissions denied enabling firebasestorage.googleapis.com"; then
-            echo "::warning::Hosting and Firestore were deployed, but Storage rules were skipped because the Firebase Storage API is not enabled and this deploy identity cannot enable it. A project owner must enable the API in Google Cloud Console, then rerun this workflow."
-            exit 0
+            echo "::error::Storage rules were NOT deployed. A project owner must enable the Firebase Storage API and grant the deploy identity the required Firebase Storage permissions, then rerun this workflow."
+            exit "$result"
           fi
 
           if printf '%s' "$output" | grep -Fqi "Permission 'firebasestorage.defaultBucket.get' denied"; then
-            echo "::warning::Hosting and Firestore were deployed successfully, but this deploy identity lacks permission to read the Firebase default Storage bucket. Storage rules were not deployed, and the post-deploy Hosting smoke tests should still run. Grant the deploy service account the required Firebase Storage bucket access, or verify Storage is configured for this project."
-            exit 0
+            echo "::error::Storage rules were NOT deployed. Grant the deploy service account Cloud Storage for Firebase Viewer (roles/firebasestorage.viewer) or an equivalent role containing firebasestorage.defaultBucket.get, then rerun this workflow."
+            exit "$result"
           fi
 
           exit "$result"
