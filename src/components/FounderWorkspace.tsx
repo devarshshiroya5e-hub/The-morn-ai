@@ -271,6 +271,7 @@ export const FounderWorkspace: React.FC<FounderWorkspaceProps> = ({
     if (roleScope.trim().length < 20) return setRoleMakerError('Describe the role scope in at least 20 characters.');
     if (roleSuccessCriteria.trim().length < 15) return setRoleMakerError('Add a measurable success expectation in at least 15 characters.');
     if (percentagePartnershipModes.includes(mode) && (!Number.isFinite(percentage) || percentage <= 0 || percentage > 100)) return setRoleMakerError('Enter a percentage greater than 0 and no more than 100.');
+    if (['equity', 'equity_plus_cash'].includes(mode) && !rolePartnership.shareSplit?.trim()) return setRoleMakerError('Describe the ownership / share split for this equity offer.');
     if (cashPartnershipModes.includes(mode) && (!Number.isFinite(amount) || amount <= 0)) return setRoleMakerError('Enter the cash amount for the selected payment method.');
     if ((mode === 'custom' || mode === 'work_exchange' || mode === 'helper') && !rolePartnership.details?.trim()) return setRoleMakerError('Describe the custom, exchange or helper arrangement.');
 
