@@ -405,7 +405,16 @@ export const getDailyTasks = (
   date: string,
 ): DailyTask[] => {
   const ready = ensureDailyTasks(preferences, userId, role, date);
-  const byId = new Map(buildDailyTasks(userId, role, date, []).map((task) => [task.id, task]));
+  const catalog = dailyTaskCatalog[role] || dailyTaskCatalog.employee;
+  const byId = new Map(catalog.map((task) => {
+    const titleIndex = hashDailySeed(`${userId}|${date}|${task.id}|title`) % task.titles.length;
+    const descriptionIndex = hashDailySeed(`${userId}|${date}|${task.id}|description`) % task.descriptions.length;
+    return [task.id, {
+      id: task.id,
+      title: task.titles[titleIndex],
+      description: task.descriptions[descriptionIndex],
+    } as DailyTask];
+  }));
   return (ready.dailyTaskIds || [])
     .map((id) => byId.get(id as DailyTaskAction))
     .filter((task): task is DailyTask => Boolean(task));
