@@ -667,6 +667,58 @@ export const FounderWorkspace: React.FC<FounderWorkspaceProps> = ({
 
         </div>
 
+        <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
+          <input
+            ref={startupLogoInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            className="hidden"
+            onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              void handleStartupBrandImageUpload(file, 'logo');
+              event.currentTarget.value = '';
+            }}
+          />
+          <input
+            ref={startupWallpaperInputRef}
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            className="hidden"
+            onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              void handleStartupBrandImageUpload(file, 'wallpaper');
+              event.currentTarget.value = '';
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => startupLogoInputRef.current?.click()}
+            disabled={isUploadingBrandAsset}
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[11px] font-extrabold text-slate-700 shadow-sm transition hover:border-violet-200 hover:bg-violet-50 disabled:opacity-50"
+          >
+            <ImagePlus className="h-4 w-4 text-violet-600" /> Change logo
+          </button>
+          <button
+            type="button"
+            onClick={() => startupWallpaperInputRef.current?.click()}
+            disabled={isUploadingBrandAsset}
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-[11px] font-extrabold text-slate-700 shadow-sm transition hover:border-violet-200 hover:bg-violet-50 disabled:opacity-50"
+          >
+            <UploadCloud className="h-4 w-4 text-violet-600" /> Change wallpaper
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowStartupDetails(true)}
+            className="inline-flex items-center gap-2 rounded-xl border border-violet-200 bg-violet-50 px-3.5 py-2.5 text-[11px] font-extrabold text-violet-800 transition hover:bg-violet-100"
+          >
+            <FileText className="h-4 w-4" /> Details
+          </button>
+          <span className="text-[9px] font-medium text-slate-400">PNG, JPG or WebP · maximum 10 MB per image</span>
+          {isUploadingBrandAsset && <span className="text-[10px] font-bold text-violet-700">Uploading image…</span>}
+          {brandAssetMessage && <span role="status" className="text-[10px] font-semibold text-emerald-700">{brandAssetMessage}</span>}
+          {brandAssetError && <span role="alert" className="text-[10px] font-semibold text-rose-600">{brandAssetError}</span>}
+        </div>
+
         {/* Workspace Navigation Tabs */}
         <div className="flex items-center gap-2 mt-6 pt-4 border-t border-slate-100 overflow-x-auto text-xs no-scrollbar">
 
@@ -1655,6 +1707,14 @@ export const FounderWorkspace: React.FC<FounderWorkspaceProps> = ({
           </div>
         </div>,
         document.body,
+      )}
+
+      {showStartupDetails && (
+        <StartupDetailsEditorModal
+          startup={startup}
+          onClose={() => setShowStartupDetails(false)}
+          onSave={handleSaveStartupDetails}
+        />
       )}
 
     </div>
