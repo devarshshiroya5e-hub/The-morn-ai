@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { postMornAI } from '../lib/mornaiAi';
 import { Startup, User, TaskItem, StartupHistoryLog, RolePost, RolePartnership, Appointment, PredictiveInsights, PartnershipMode } from '../types';
@@ -31,6 +31,7 @@ import {
   X
 } from 'lucide-react';
 import { useBodyScrollLock } from '../lib/useBodyScrollLock';
+import { getMornaiStorage } from '../lib/firebase';
 import { convertLocalToUsd, formatAnyCurrency, getCurrencyOptions, useLocalizedCurrency } from '../lib/currency';
 
 interface FounderWorkspaceProps {
@@ -40,7 +41,7 @@ interface FounderWorkspaceProps {
   currentUser: User;
   allTalents: User[];
   appointments: Appointment[];
-  onUpdateStartup: (updated: Startup) => void;
+  onUpdateStartup: (updated: Startup) => Promise<void> | void;
   onUpdateAppointmentStatus: (appointmentId: string, status: 'confirmed' | 'completed' | 'cancelled') => void;
   onOpenAiDrawer: () => void;
 }
@@ -66,11 +67,76 @@ export const FounderWorkspace: React.FC<FounderWorkspaceProps> = ({
   const [predictiveData, setPredictiveData] = useState<PredictiveInsights | null>(null);
 
   const [showWebsiteStudio, setShowWebsiteStudio] = useState(false);
+  const [showStartupDetails, setShowStartupDetails] = useState(false);
+  const [isUploadingBrandAsset, setIsUploadingBrandAsset] = useState(false);
+  const [brandAssetMessage, setBrandAssetMessage] = useState('');
+  const [brandAssetError, setBrandAssetError] = useState('');
+  const startupLogoInputRef = useRef<HTMLInputElement>(null);
+  const startupWallpaperInputRef = useRef<HTMLInputElement>(null);
   const [websitePrompt, setWebsitePrompt] = useState('');
   const [websiteImagePreview, setWebsiteImagePreview] = useState('');
   const [websitePreviewMode, setWebsitePreviewMode] = useState<'desktop' | 'mobile'>('desktop');
   const [isGeneratingWebsite, setIsGeneratingWebsite] = useState(false);
   const [websiteBlueprint, setWebsiteBlueprint] = useState<{ title: string; tagline: string; pages: string[]; sections: string[]; visualDirection: string } | null>(null);
+
+  const handleStartupBrandImageUpload = async (file: File | undefined, imageKind: 'logo' | 'wallpaper') => {
+    if (!file) return;
+    const supportedTypes = ['image/png', 'image/jpeg', 'image/webp'];
+    if (!supportedTypes.includes(file.type)) {
+      setBrandAssetError('Choose a PNG, JPG or WebP image.');
+      setBrandAssetMessage('');
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setBrandAssetError('The image must be 10 MB or smaller.');
+      setBrandAssetMessage('');
+      return;
+    }
+
+    setIsUploadingBrandAsset(true);
+    setBrandAssetError('');
+    setBrandAssetMessage(imageKind === 'logo' ? 'Uploading startup logo…' : 'Uploading startup wallpaper…');
+    try {
+      const [storage, storageSdk] = await Promise.all([
+        getMornaiStorage(),
+        import('firebase/storage'),
+      ]);
+      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '').slice(-80) || (imageKind + '.webp');
+      const fileRef = storageSdk.ref(storage, 'startups/' + startup.id + '/' + imageKind + '-' + Date.now() + '-' + safeName);
+      await storageSdk.uploadBytes(fileRef, file, { contentType: file.type });
+      const downloadUrl = await storageSdk.getDownloadURL(fileRef);
+
+      const updated: Startup = {
+        ...startup,
+        ...(imageKind === 'logo' ? { logo: downloadUrl } : { coverImage: downloadUrl }),
+        openRoles: (startup.openRoles || []).map((role) => ({
+          ...role,
+          ...(imageKind === 'logo' ? { startupLogo: downloadUrl } : { startupCoverImage: downloadUrl }),
+        })),
+      };
+      await onUpdateStartup(updated);
+      setBrandAssetMessage(imageKind === 'logo' ? 'Startup logo updated.' : 'Startup wallpaper updated.');
+    } catch (error) {
+      console.error('Startup brand image update failed:', error);
+      setBrandAssetError(error instanceof Error ? error.message : 'Could not update this startup image. Please try again.');
+      setBrandAssetMessage('');
+    } finally {
+      setIsUploadingBrandAsset(false);
+    }
+  };
+
+  const handleSaveStartupDetails = async (updatedStartup: Startup) => {
+    await onUpdateStartup({
+      ...updatedStartup,
+      openRoles: (startup.openRoles || []).map((role) => ({
+        ...role,
+        startupName: updatedStartup.name,
+        startupLogo: updatedStartup.logo,
+        startupCoverImage: updatedStartup.coverImage,
+      })),
+    });
+    setShowStartupDetails(false);
+  };
 
   const handleGenerateWebsiteConcept = async () => {
     if (!websitePrompt.trim() && !startup.pitch && !startup.tagline) return;
@@ -99,7 +165,7 @@ export const FounderWorkspace: React.FC<FounderWorkspaceProps> = ({
   const [newLogDesc, setNewLogDesc] = useState('');
   const [newLogImpact, setNewLogImpact] = useState('');
   const [showAddLogModal, setShowAddLogModal] = useState(false);
-  useBodyScrollLock(showAddLogModal);
+  useBodyScrollLock(showAddLogModal || showStartupDetails);
 
   // AI Role Maker state
   const [targetRoleInput, setTargetRoleInput] = useState('');
