@@ -66,7 +66,7 @@ export function buildCoFounderRequestContext(bodyInput: unknown) {
     : [];
 
   return {
-    context: buildCoFounderContext(body.startup, body.userProfile),
+    context: buildCoFounderContext(asRecord(body.userProfile).role === "founder" ? body.startup : null, body.userProfile),
     message,
     safeHistory,
   };
