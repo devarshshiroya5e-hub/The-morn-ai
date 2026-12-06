@@ -1,12 +1,24 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { isRetryableFirestoreTransactionStatus,
+  getFirestoreQuotaDocumentName,
   estimateAiRequestReservation,
   estimateAiTokens,
   getAiQuotaDiagnostics,
   getDailyAiTokenLimit,
   getDailyAiRequestLimit,
 } from "../server/aiUsageQuota";
+
+test("Firestore quota writes use a resource name, not an HTTP URL", () => {
+  assert.equal(
+    getFirestoreQuotaDocumentName("test-user-123"),
+    "projects/themorn-ai/databases/(default)/documents/aiUsage/test-user-123",
+  );
+  assert.equal(
+    getFirestoreQuotaDocumentName("test-user-123").startsWith("https://"),
+    false,
+  );
+});
 
 test("Firestore quota transactions retry concurrent first-write conflicts", () => {
   assert.equal(isRetryableFirestoreTransactionStatus("ABORTED"), true);

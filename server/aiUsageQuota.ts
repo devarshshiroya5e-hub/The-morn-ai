@@ -250,6 +250,15 @@ function firestoreDocumentsUrl(): string {
   return "https://firestore.googleapis.com/v1/projects/" + PROJECT_ID + "/databases/(default)/documents";
 }
 
+/**
+ * Firestore Document.name is a resource name, not an HTTP URL.
+ * REST requests use firestoreDocumentsUrl() + the document path, while
+ * CommitRequest Write.update.name must use this projects/... resource name.
+ */
+export function getFirestoreQuotaDocumentName(uid: string): string {
+  return "projects/" + PROJECT_ID + "/databases/(default)/documents/aiUsage/" + uid;
+}
+
 async function rollbackFirestoreTransaction(accessToken: string, transaction: string): Promise<void> {
   try {
     await fetch(firestoreDocumentsUrl() + ":rollback", {
@@ -287,7 +296,8 @@ async function updateFirestoreQuota(
   mutate: (current: QuotaRecord) => QuotaRecord | null,
 ): Promise<{ record: QuotaRecord; written: boolean }> {
   const accessToken = await getFirestoreAccessToken();
-  const documentPath = firestoreDocumentsUrl() + "/aiUsage/" + encodeURIComponent(uid);
+  const documentUrl = firestoreDocumentsUrl() + "/aiUsage/" + encodeURIComponent(uid);
+  const documentName = getFirestoreQuotaDocumentName(uid);
 
   for (let attempt = 0; attempt < 4; attempt += 1) {
     const beginResponse = await fetch(firestoreDocumentsUrl() + ":beginTransaction", {
@@ -305,7 +315,7 @@ async function updateFirestoreQuota(
     }
 
     const transaction = beginPayload.transaction;
-    const readResponse = await fetch(documentPath + "?transaction=" + encodeURIComponent(transaction), {
+    const readResponse = await fetch(documentUrl + "?transaction=" + encodeURIComponent(transaction), {
       headers: { Authorization: "Bearer " + accessToken },
       signal: AbortSignal.timeout(8_000),
     });
@@ -354,7 +364,7 @@ async function updateFirestoreQuota(
         transaction,
         writes: [{
           update: {
-            name: documentPath,
+            name: documentName,
             fields: {
               dayKey: { stringValue: dayKey },
               usedTokens: { integerValue: String(next.usedTokens) },
@@ -383,7 +393,8 @@ async function updateFirestoreQuota(
     // Preserve the actionable Firestore status in Render logs, but never log
     // the document path (which contains the Firebase UID).
     const safeMessage = String(commitPayload.error?.message || "Firestore commit failed")
-      .replaceAll(documentPath, "<quota-document>")
+      .replaceAll(documentUrl, "<quota-document>")
+      .replaceAll(documentName, "<quota-document>")
       .slice(0, 240);
     throw new Error(
       "Firestore quota commit failed (HTTP " + commitResponse.status +
