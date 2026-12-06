@@ -60,7 +60,7 @@ export function buildCoFounderRequestContext(bodyInput: unknown) {
         const item = asRecord(entry);
         return {
           sender: item.sender === "ai" ? "ai" as const : "user" as const,
-          text: String(item.text || "").slice(0, 450),
+          text: String(item.text || "").slice(-450),
         };
       })
     : [];
