@@ -92,7 +92,12 @@ test("Co-Founder quota uses the compact prompt context, not the complete stored 
     startup: { name: "Northstar", problem: "Clinics lose time coordinating appointments." },
     userProfile: { id: "uid-1", role: "founder", name: "Founder", skills: ["Product"] },
     message: "Review the biggest risk.",
-    chatHistory: [{ sender: "user", text: "I am validating the problem." }],
+    chatHistory: [
+      { sender: "user", text: "I am validating the problem." },
+      { sender: "ai", text: "The customer interview data is important." },
+      { sender: "user", text: "What should I test next?" },
+      { sender: "ai", text: "Test the riskiest assumption first." },
+    ],
   };
   const noisy = {
     ...compact,
@@ -108,8 +113,8 @@ test("Co-Founder quota uses the compact prompt context, not the complete stored 
       privateMetadata: "x".repeat(10_000),
     },
     chatHistory: [
-      ...compact.chatHistory,
       ...Array.from({ length: 20 }, () => ({ sender: "ai", text: "Older archived chat".repeat(100) })),
+      ...compact.chatHistory,
     ],
   };
 
