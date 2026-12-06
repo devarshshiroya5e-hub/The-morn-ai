@@ -80,7 +80,7 @@ function readPositiveInteger(value: string | undefined, fallback: number, minimu
   // Render environment values are sometimes entered with thousands separators
   // (for example, "30,000"). parseInt would read that as 30 and silently clamp
   // the user's intended daily allowance to the 1,000-token minimum.
-  const normalized = String(value ?? "").trim().replace(/[,_\\s]/g, "");
+  const normalized = String(value ?? "").trim().replace(/[,_\s]/g, "");
   if (!normalized) return fallback;
   const parsed = Number(normalized);
   if (!Number.isSafeInteger(parsed) || parsed <= 0) return fallback;
