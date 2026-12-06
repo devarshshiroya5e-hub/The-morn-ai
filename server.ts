@@ -4,6 +4,7 @@ import {
   createAiRequestContext,
   enforceAiTokenQuota,
   estimateAiTokens,
+  getAiQuotaDiagnostics,
   markAiProviderAttempt,
   markAiProviderFailure,
   recordAiProviderUsage,
@@ -686,11 +687,20 @@ app.get("/api/firebase-config", async (_req, res) => {
   }
 });
 
-// Health check
-app.get("/api/health", (req, res) => {
+// Health check. Expose only non-secret deployment and quota configuration so
+// production 413 reports can be diagnosed without sharing credentials or user data.
+app.get("/api/health", (_req, res) => {
+  const commit = String(process.env.RENDER_GIT_COMMIT || process.env.GIT_COMMIT || "").trim();
+  const branch = String(process.env.RENDER_GIT_BRANCH || "").trim();
   res.json({
     status: "ok",
     timestamp: new Date().toISOString(),
+    deployment: {
+      branch: branch || null,
+      commit: commit || null,
+    },
+    aiQuota: getAiQuotaDiagnostics(),
+    requestBodyLimit: "64kb",
   });
 });
 
@@ -1822,6 +1832,27 @@ async function startServer() {
       res.sendFile(path.join(distPath, "index.html"));
     });
   }
+
+  // Keep parser-level 413 responses JSON and distinguish them from the AI
+  // daily-token preflight rejection (AI_REQUEST_TOO_LARGE).
+  app.use((error: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (res.headersSent) {
+      next(error);
+      return;
+    }
+    if (error?.type === "entity.too.large" || error?.status === 413) {
+      console.warn("MornAI rejected an oversized HTTP request body.", {
+        path: req.path,
+        bodyLimit: "64kb",
+      });
+      res.status(413).json({
+        code: "AI_HTTP_BODY_TOO_LARGE",
+        error: "This request body is larger than MornAI accepts. Remove large attachments or unnecessary context and retry.",
+      });
+      return;
+    }
+    next(error);
+  });
 
   app.listen(PORT, "0.0.0.0", () => {
     console.log(`THE MORN AI server running on http://0.0.0.0:${PORT}`);
