@@ -1,11 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { estimateAiRequestReservation,
+import { isRetryableFirestoreTransactionStatus,
+  estimateAiRequestReservation,
   estimateAiTokens,
   getAiQuotaDiagnostics,
   getDailyAiTokenLimit,
   getDailyAiRequestLimit,
 } from "../server/aiUsageQuota";
+
+test("Firestore quota transactions retry concurrent first-write conflicts", () => {
+  assert.equal(isRetryableFirestoreTransactionStatus("ABORTED"), true);
+  assert.equal(isRetryableFirestoreTransactionStatus("FAILED_PRECONDITION"), true);
+  assert.equal(isRetryableFirestoreTransactionStatus("ALREADY_EXISTS"), true);
+  assert.equal(isRetryableFirestoreTransactionStatus("PERMISSION_DENIED"), false);
+  assert.equal(isRetryableFirestoreTransactionStatus("INVALID_ARGUMENT"), false);
+});
 
 test("token estimator returns a conservative positive estimate for text", () => {
   assert.equal(estimateAiTokens(""), 0);
