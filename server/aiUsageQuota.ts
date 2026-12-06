@@ -220,6 +220,22 @@ function firestoreDocumentsUrl(): string {
   return "https://firestore.googleapis.com/v1/projects/" + PROJECT_ID + "/databases/(default)/documents";
 }
 
+async function rollbackFirestoreTransaction(accessToken: string, transaction: string): Promise<void> {
+  try {
+    await fetch(firestoreDocumentsUrl() + ":rollback", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + accessToken,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ transaction }),
+      signal: AbortSignal.timeout(4_000),
+    });
+  } catch {
+    // A rollback is best-effort; Firestore also expires abandoned transactions.
+  }
+}
+
 function readIntegerField(fields: Record<string, any>, name: string): number {
   const value = Number(fields?.[name]?.integerValue ?? 0);
   return Number.isFinite(value) && value >= 0 ? Math.floor(value) : 0;
@@ -266,6 +282,7 @@ async function updateFirestoreQuota(
       exists = true;
     } else if (readResponse.status !== 404) {
       const payload = await readResponse.json().catch(() => ({})) as { error?: { status?: string } };
+      await rollbackFirestoreTransaction(accessToken, transaction);
       if (payload.error?.status === "ABORTED" && attempt < 3) continue;
       throw new Error("Firestore could not read the AI quota record.");
     }
@@ -277,7 +294,10 @@ async function updateFirestoreQuota(
       requestCount: previousDay === dayKey ? readIntegerField(fields, "requestCount") : 0,
     };
     const next = mutate(current);
-    if (!next) return { record: current, written: false };
+    if (!next) {
+      await rollbackFirestoreTransaction(accessToken, transaction);
+      return { record: current, written: false };
+    }
 
     const commitResponse = await fetch(firestoreDocumentsUrl() + ":commit", {
       method: "POST",
