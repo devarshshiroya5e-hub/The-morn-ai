@@ -22,6 +22,49 @@ function run(command, args) {
 
 run("vite", ["build"]);
 
+function verifyClientBundleHasNoServerSecrets() {
+  const assetsDirectory = "dist/assets";
+  if (!fs.existsSync(assetsDirectory)) {
+    console.error("Security check failed: dist/assets is missing after the frontend build.");
+    process.exit(1);
+  }
+
+  const forbiddenMarkers = [
+    "OPENROUTER_API_KEY",
+    "GROQ_API_KEY",
+    "GEMINI_API_KEY",
+    "FIREBASE_QUOTA_SERVICE_ACCOUNT_JSON",
+    "FIREBASE_SERVICE_ACCOUNT_JSON",
+    "-----BEGIN PRIVATE KEY-----",
+  ];
+  const secretPatterns = [
+    /sk-or-v1-[A-Za-z0-9_-]{20,}/,
+    /gsk_[A-Za-z0-9_-]{20,}/,
+    /-----BEGIN (?:RSA )?PRIVATE KEY-----/,
+  ];
+
+  const scan = (directory) => {
+    for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+      const filePath = directory + "/" + entry.name;
+      if (entry.isDirectory()) {
+        scan(filePath);
+      } else if (/\.(?:js|mjs|cjs|css|json)$/i.test(entry.name)) {
+        const source = fs.readFileSync(filePath, "utf8");
+        const marker = forbiddenMarkers.find((value) => source.includes(value));
+        if (marker || secretPatterns.some((pattern) => pattern.test(source))) {
+          console.error("Security check failed: server-only credentials or a provider secret pattern was found in " + filePath + ".");
+          process.exit(1);
+        }
+      }
+    }
+  };
+
+  scan(assetsDirectory);
+  console.log("Verified frontend assets contain no server-only AI keys or service-account private keys.");
+}
+
+verifyClientBundleHasNoServerSecrets();
+
 for (const file of ["sitemap.xml", "sitemap.xsl", "robots.txt"]) {
   const outputPath = "dist/" + file;
   if (!fs.existsSync(outputPath)) {

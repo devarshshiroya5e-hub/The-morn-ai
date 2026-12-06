@@ -8,6 +8,10 @@ const server = fs.readFileSync(path.join(root, "server.ts"), "utf8");
 const firestoreRules = fs.readFileSync(path.join(root, "firestore.rules"), "utf8");
 const storageRules = fs.readFileSync(path.join(root, "storage.rules"), "utf8");
 const aiClient = fs.readFileSync(path.join(root, "src", "lib", "mornaiAi.ts"), "utf8");
+const aiQuota = fs.readFileSync(path.join(root, "server", "aiUsageQuota.ts"), "utf8");
+const runtimeEntry = fs.readFileSync(path.join(root, "src", "main.tsx"), "utf8");
+const pricingModal = fs.readFileSync(path.join(root, "src", "components", "PricingModal.tsx"), "utf8");
+const buildScript = fs.readFileSync(path.join(root, "scripts", "render-build.cjs"), "utf8");
 const packageJson = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
 const packageLock = JSON.parse(fs.readFileSync(path.join(root, "package-lock.json"), "utf8"));
 
@@ -47,4 +51,46 @@ test("Firestore keeps collaboration participant lists immutable on updates", () 
 test("Storage uploads are limited to supported raster images and ten megabytes", () => {
   assert.match(storageRules, /request\.resource\.size <= 10 \* 1024 \* 1024/);
   assert.match(storageRules, /contentType\.matches\('image\/\(png\|jpeg\|webp\)'\)/);
+});
+
+
+test("AI usage is persistently capped per account and protected against request floods", () => {
+  assert.match(server, /app\.use\("\/api\/ai",\s*createAiRequestContext\(\)\)/);
+  assert.match(server, /app\.use\("\/api\/ai",\s*enforceAiTokenQuota\)/);
+  assert.match(server, /createRateLimiter\(20, 60_000/);
+  assert.match(aiQuota, /DEFAULT_DAILY_TOKEN_LIMIT = 30_000/);
+  assert.match(aiQuota, /DEFAULT_DAILY_REQUEST_LIMIT = 80/);
+  assert.match(aiQuota, /MAX_ACTIVE_REQUESTS_PER_USER = 2/);
+  assert.match(aiQuota, /MAX_ACTIVE_REQUESTS_GLOBAL = 12/);
+  assert.match(aiQuota, /updateFirestoreQuota/);
+  assert.match(aiQuota, /FIREBASE_QUOTA_SERVICE_ACCOUNT_JSON_BASE64/);
+  assert.match(firestoreRules, /match \/aiUsage\/\{userId\}\s*{\s*allow read, write: if false;/);
+});
+
+test("runtime error screen never renders raw exception details", () => {
+  assert.match(runtimeEntry, /Reload MornAI/);
+  assert.match(runtimeEntry, /technical details are not displayed here/);
+  assert.doesNotMatch(runtimeEntry, /this\.state\.error\.message/);
+  assert.doesNotMatch(runtimeEntry, /<pre/);
+});
+
+test("Pro pricing remains intact beneath a Coming Soon overlay", () => {
+  assert.match(pricingModal, /Coming soon/);
+  assert.match(pricingModal, /mornai-pricing-modal relative/);
+  assert.match(pricingModal, /name: 'Pro'/);
+  assert.match(pricingModal, /name: 'Team'/);
+});
+
+test("client source does not contain server-only provider credentials", () => {
+  const walk = (directory: string): string[] => fs.readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const filePath = path.join(directory, entry.name);
+    return entry.isDirectory()
+      ? walk(filePath)
+      : /\.(?:ts|tsx|js|jsx)$/i.test(entry.name) ? [filePath] : [];
+  });
+  const forbidden = /OPENROUTER_API_KEY|GROQ_API_KEY|GEMINI_API_KEY|FIREBASE_QUOTA_SERVICE_ACCOUNT_JSON|sk-or-v1-[A-Za-z0-9_-]{20,}|gsk_[A-Za-z0-9_-]{20,}|-----BEGIN (?:RSA )?PRIVATE KEY-----/;
+  for (const filePath of walk(path.join(root, "src"))) {
+    assert.doesNotMatch(fs.readFileSync(filePath, "utf8"), forbidden, filePath + " must not contain server credentials.");
+  }
+  assert.match(buildScript, /verifyClientBundleHasNoServerSecrets/);
 });

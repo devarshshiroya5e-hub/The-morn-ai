@@ -20,8 +20,10 @@ class RuntimeErrorBoundary extends Component<{ children: ReactNode }, { error: E
     return { error };
   }
 
-  componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error('MornAI runtime render error:', error, info);
+  componentDidCatch(_error: Error, _info: ErrorInfo) {
+    // Never print raw runtime errors or component details that may contain
+    // user-entered content, request URLs, or other private context.
+    console.error('MornAI encountered an unexpected runtime error.');
   }
 
   handleReload = () => {
@@ -31,25 +33,31 @@ class RuntimeErrorBoundary extends Component<{ children: ReactNode }, { error: E
   render() {
     if (this.state.error) {
       return (
-        <div className="min-h-screen bg-slate-50 flex items-center justify-center px-6">
-          <div className="w-full max-w-lg rounded-3xl border border-rose-100 bg-white p-8 shadow-[0_24px_80px_rgba(15,23,42,.12)]">
-            <div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-rose-50 text-rose-600 text-sm font-extrabold">!</div>
-            <h1 className="mt-4 text-center text-xl font-extrabold text-slate-950">MornAI hit a render error</h1>
-            <p className="mt-2 text-center text-sm leading-6 text-slate-500">
-              The app caught the crash instead of leaving a blank white screen.
+        <main className="flex min-h-screen items-center justify-center bg-slate-50 px-5 py-10">
+          <section
+            role="alert"
+            aria-live="assertive"
+            className="w-full max-w-lg rounded-[28px] border border-slate-200 bg-white p-8 text-center shadow-[0_24px_80px_rgba(15,23,42,.10)] sm:p-10"
+          >
+            <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-violet-50 text-2xl font-black text-violet-700">
+              M
+            </div>
+            <p className="mt-5 text-[10px] font-black uppercase tracking-[.2em] text-violet-600">MornAI</p>
+            <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-950">
+              Something went wrong
+            </h1>
+            <p className="mx-auto mt-3 max-w-sm text-sm leading-6 text-slate-500">
+              MornAI could not load this page. For your privacy, technical details are not displayed here.
             </p>
-            <pre className="mt-5 max-h-40 overflow-auto rounded-2xl bg-slate-950 p-4 text-left text-[11px] leading-5 text-rose-100">
-              {this.state.error.message}
-            </pre>
             <button
               type="button"
               onClick={this.handleReload}
-              className="mt-5 w-full rounded-2xl bg-slate-950 px-4 py-3 text-sm font-extrabold text-white transition hover:bg-violet-700"
+              className="mt-7 w-full rounded-2xl bg-slate-950 px-5 py-3.5 text-sm font-extrabold text-white transition hover:bg-violet-700 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-violet-200"
             >
               Reload MornAI
             </button>
-          </div>
-        </div>
+          </section>
+        </main>
       );
     }
 
