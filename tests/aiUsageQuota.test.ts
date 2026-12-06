@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { estimateAiRequestReservation,
   estimateAiTokens,
+  getAiQuotaDiagnostics,
   getDailyAiTokenLimit,
   getDailyAiRequestLimit,
 } from "../server/aiUsageQuota";
@@ -33,6 +34,10 @@ test("daily limits default to the launch-safe configuration and can be overridde
     delete process.env.MORNAI_DAILY_REQUEST_LIMIT;
     assert.equal(getDailyAiTokenLimit(), 30_000);
     assert.equal(getDailyAiRequestLimit(), 80);
+    assert.deepEqual(getAiQuotaDiagnostics(), {
+      dailyTokenLimit: 30_000,
+      dailyRequestLimit: 80,
+    });
 
     process.env.MORNAI_DAILY_TOKEN_LIMIT = "45000";
     process.env.MORNAI_DAILY_REQUEST_LIMIT = "120";
