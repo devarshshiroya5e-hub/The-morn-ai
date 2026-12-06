@@ -27,6 +27,7 @@ const DEFAULT_DAILY_TOKEN_LIMIT = 30_000;
 const DEFAULT_DAILY_REQUEST_LIMIT = 80;
 const MAX_ACTIVE_REQUESTS_PER_USER = 2;
 const MAX_ACTIVE_REQUESTS_GLOBAL = 12;
+const MAX_PROVIDER_ATTEMPTS_PER_REQUEST = 2;
 const FIRESTORE_SCOPE = "https://www.googleapis.com/auth/datastore";
 const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
 const usageStorage = new AsyncLocalStorage<AiRequestUsage>();
@@ -362,7 +363,11 @@ export function createAiRequestContext(): RequestHandler {
 
 export function markAiProviderAttempt(): void {
   const context = usageStorage.getStore();
-  if (context) context.providerAttempts += 1;
+  if (!context) return;
+  if (context.providerAttempts >= MAX_PROVIDER_ATTEMPTS_PER_REQUEST) {
+    throw new Error("MornAI reached the provider retry limit for this request.");
+  }
+  context.providerAttempts += 1;
 }
 
 export function markAiProviderFailure(): void {
@@ -379,7 +384,12 @@ export function recordAiProviderUsage(tokens: number): void {
 
 function getSafeUsageCharge(context: AiRequestUsage, reservedTokens: number): number {
   if (context.providerAttempts === 0) return 0;
-  if (context.providerFailures || !context.hasProviderUsage) return reservedTokens;
+  if (context.providerFailures || !context.hasProviderUsage) {
+    // The request may have reached more than one provider before failing over.
+    // Charge the reservation per attempt so fallback retries cannot multiply
+    // provider spend without consuming the user's protected allowance.
+    return reservedTokens * Math.max(1, context.providerAttempts);
+  }
   return Math.max(0, context.actualTokens);
 }
 
