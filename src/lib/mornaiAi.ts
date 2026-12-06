@@ -252,6 +252,24 @@ export async function postMornAI<T = any>(endpoint: MornAIEndpoint, body: unknow
           try {
             const payload = JSON.parse(raw);
             message = payload?.error || message;
+            if (
+              payload?.code === "AI_REQUEST_TOO_LARGE" ||
+              payload?.code === "AI_DAILY_QUOTA_EXCEEDED" ||
+              payload?.code === "AI_HTTP_BODY_TOO_LARGE"
+            ) {
+              // Preserve safe server diagnostics in the console instead of
+              // reducing every quota/body failure to the same generic 413 text.
+              console.error("[MornAI AI] Server rejected the request before model execution.", {
+                endpoint,
+                status: response.status,
+                code: payload.code,
+                reservedTokens: Number.isFinite(payload.reservedTokens) ? payload.reservedTokens : undefined,
+                dailyTokenLimit: Number.isFinite(payload.dailyTokenLimit) ? payload.dailyTokenLimit : undefined,
+                usedTokens: Number.isFinite(payload.usedTokens) ? payload.usedTokens : undefined,
+                remainingTokens: Number.isFinite(payload.remainingTokens) ? payload.remainingTokens : undefined,
+                apiBase: base,
+              });
+            }
           } catch {}
         } else if (looksLikeHtmlResponse(contentType, raw)) {
           message = base === RENDER_MORNAI_API
