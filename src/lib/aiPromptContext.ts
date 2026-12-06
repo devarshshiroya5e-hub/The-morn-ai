@@ -80,7 +80,7 @@ export function buildDailyBriefingContext(bodyInput: unknown) {
   const body = asRecord(bodyInput);
   const user = asRecord(body.currentUser);
   const onboarding = asRecord(user.onboarding);
-  const currentUser = {
+  const currentUser: Record<string, any> = {
     ...pickFields(user, [
       "name", "role", "title", "bio", "experienceLevel", "availability",
       "workStyle", "goal", "motivation", "desiredRole",
