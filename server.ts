@@ -1,5 +1,13 @@
 import express from "express";
 import { createHash } from "node:crypto";
+import {
+  createAiRequestContext,
+  enforceAiTokenQuota,
+  estimateAiTokens,
+  markAiProviderAttempt,
+  markAiProviderFailure,
+  recordAiProviderUsage,
+} from "./server/aiUsageQuota";
 import path from "path";
 import fs from "fs";
 import { createServer as createViteServer } from "vite";
@@ -230,7 +238,19 @@ const requireFirebaseAuth: express.RequestHandler = async (req, res, next) => {
   }
 };
 
+app.use("/api/ai", createAiRequestContext());
 app.use("/api/ai", requireFirebaseAuth);
+// Apply a per-account request-rate limit after Firebase identity has been verified.
+app.use(
+  "/api/ai",
+  createRateLimiter(20, 60_000, (_req, res) => {
+    const uid = res.locals.authenticatedUser?.uid;
+    return `${typeof uid === "string" ? uid : "unverified"}:api-ai`;
+  }),
+);
+// Atomic, persistent daily token/request quota. Production fails closed if the
+// server-only Firestore quota service account has not been configured.
+app.use("/api/ai", enforceAiTokenQuota);
 
 // AI website generation can consume much more compute and tokens than normal
 // chat calls. Limit each authenticated account to two generations per four
@@ -398,6 +418,7 @@ async function openRouterGenerateContent(options: AiGenerateOptions) {
         try {
           // Keep the same deadline active while reading the body. OpenRouter may send
           // headers before the model finishes writing the actual HTML response.
+          markAiProviderAttempt();
           response = await fetch(
             "https://openrouter.ai/api/v1/chat/completions",
             { method: "POST", headers, body: JSON.stringify(body), signal: controller.signal },
@@ -411,6 +432,7 @@ async function openRouterGenerateContent(options: AiGenerateOptions) {
         }
 
         if (!response.ok) {
+          markAiProviderFailure();
           const providerMessage =
             payload?.error?.message ||
             "OpenRouter request failed (" + response.status + ")";
@@ -428,12 +450,21 @@ async function openRouterGenerateContent(options: AiGenerateOptions) {
 
         const text = payload?.choices?.[0]?.message?.content;
         if (!text) {
+          markAiProviderFailure();
           lastError = new Error("OpenRouter returned an empty response");
           continue;
         }
 
+        const reportedUsage = Number(payload?.usage?.total_tokens) ||
+          Number(payload?.usage?.prompt_tokens || 0) + Number(payload?.usage?.completion_tokens || 0);
+        recordAiProviderUsage(
+          reportedUsage > 0
+            ? reportedUsage
+            : estimateAiTokens(JSON.stringify(body.messages)) + estimateAiTokens(String(text)),
+        );
         return { text: String(text) };
       } catch (error) {
+        markAiProviderFailure();
         const timedOut = error instanceof Error && error.name === "AbortError";
         const message = error instanceof Error ? error.message : String(error);
         lastAiProviderFailure = {
@@ -475,6 +506,7 @@ async function groqGenerateContent(options: AiGenerateOptions) {
       json: options.config?.responseMimeType === "application/json" && !options.config?.suppressJsonMode,
     });
 
+    markAiProviderAttempt();
     const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
       headers: {
@@ -487,6 +519,7 @@ async function groqGenerateContent(options: AiGenerateOptions) {
     const payload: any = await response.json().catch(() => ({}));
 
     if (!response.ok) {
+      markAiProviderFailure();
       const message = String(payload?.error?.message || "Groq request failed (" + response.status + ")");
       lastAiProviderFailure = {
         at: new Date().toISOString(),
@@ -498,9 +531,20 @@ async function groqGenerateContent(options: AiGenerateOptions) {
     }
 
     const text = extractGroqChatCompletionText(payload);
-    if (!text) throw new Error("Groq returned an empty response.");
+    if (!text) {
+      markAiProviderFailure();
+      throw new Error("Groq returned an empty response.");
+    }
+    const reportedUsage = Number(payload?.usage?.total_tokens) ||
+      Number(payload?.usage?.prompt_tokens || 0) + Number(payload?.usage?.completion_tokens || 0);
+    recordAiProviderUsage(
+      reportedUsage > 0
+        ? reportedUsage
+        : estimateAiTokens(JSON.stringify(body.messages)) + estimateAiTokens(text),
+    );
     return { text };
   } catch (error) {
+    markAiProviderFailure();
     const message = error instanceof Error ? error.message : String(error);
     lastAiProviderFailure = {
       at: new Date().toISOString(),
@@ -575,13 +619,23 @@ function getAiClient() {
         const gemini = getGeminiClient();
         if (gemini) {
           try {
+            markAiProviderAttempt();
             const response = await gemini.models.generateContent({
               model: "gemini-2.0-flash",
               contents: options.contents as any,
               config: options.config as any,
             });
+            const usage = (response as any).usageMetadata || {};
+            const reportedUsage = Number(usage.totalTokenCount) ||
+              Number(usage.promptTokenCount || 0) + Number(usage.candidatesTokenCount || 0);
+            recordAiProviderUsage(
+              reportedUsage > 0
+                ? reportedUsage
+                : estimateAiTokens(JSON.stringify(options.contents)) + estimateAiTokens(response.text || ""),
+            );
             return { text: response.text || "" };
           } catch (error) {
+            markAiProviderFailure();
             console.error("Gemini AI fallback failed:", error);
           }
         }
@@ -625,33 +679,15 @@ app.get("/api/health", (req, res) => {
 });
 
 app.get("/api/ai/status", (_req, res) => {
-  const keyStatus = {
-    groq: Boolean(String(process.env.GROQ_API_KEY || "").trim()),
-    generic: Boolean(process.env.OPENROUTER_API_KEY),
-    secondary: Boolean(process.env.OPENROUTER_API_KEY_1),
-    gemma: Boolean(process.env.OPENROUTER_API_KEY_GEMMA),
-    nemotronSuper: Boolean(process.env.OPENROUTER_API_KEY_NEMOTRON_SUPER),
-    nemotronUltra: Boolean(process.env.OPENROUTER_API_KEY_NEMOTRON_ULTRA),
-    geminiFallback: Boolean(process.env.GEMINI_API_KEY),
-  };
-
-  const configuredModels = {
-    ultra: keysForModel(MODEL_IDS.ultra).length > 0,
-    super: keysForModel(MODEL_IDS.super).length > 0,
-    gemma: keysForModel(MODEL_IDS.gemma).length > 0,
-  };
+  const providerConfigured = Boolean(
+    String(process.env.GROQ_API_KEY || "").trim() ||
+    hasAnyOpenRouterKey() ||
+    String(process.env.GEMINI_API_KEY || "").trim()
+  );
 
   res.json({
-    status: keyStatus.groq || hasAnyOpenRouterKey() || keyStatus.geminiFallback ? "configured" : "not-configured",
-    provider: keyStatus.groq ? "groq" : hasAnyOpenRouterKey() ? "openrouter" : keyStatus.geminiFallback ? "gemini" : "none",
-    fastAssistantModel: keyStatus.groq ? GROQ_FAST_TEXT_MODEL : FAST_FREE_TEXT_MODEL,
+    status: providerConfigured ? "configured" : "not-configured",
     mode: MODEL_IDS === FREE_MODEL_IDS ? "free" : "paid",
-    keys: keyStatus,
-    models: {
-      ...configuredModels,
-      ids: MODEL_IDS,
-    },
-    lastProviderFailure: lastAiProviderFailure,
   });
 });
 
@@ -1674,9 +1710,7 @@ app.post("/api/ai/website-generate", async (req, res) => {
   } catch (error) {
     console.error("Website source generation/validation failed:", error);
     return res.status(502).json({
-      error: error instanceof Error
-        ? "AI website generation failed: " + error.message
-        : "AI website generation returned invalid source. Your existing website was kept; please retry with a more specific request."
+      error: "AI website generation failed. Your existing website was kept unchanged. Please retry with a more specific request."
     });
   }
 });
@@ -1746,9 +1780,7 @@ Composition rules:
   } catch (error) {
     console.error("Website blueprint generation/validation failed:", error);
     return res.status(502).json({
-      error: error instanceof Error
-        ? "Website generation failed: " + error.message
-        : "Website generation failed because the AI response could not be validated. Please retry."
+      error: "Website generation failed because the response could not be validated. Your existing website was not changed. Please retry."
     });
   }
 });
