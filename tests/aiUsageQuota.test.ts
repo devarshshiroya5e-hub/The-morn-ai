@@ -39,6 +39,13 @@ test("daily limits default to the launch-safe configuration and can be overridde
     assert.equal(getDailyAiTokenLimit(), 45_000);
     assert.equal(getDailyAiRequestLimit(), 120);
 
+    // Thousands separators are common in dashboard settings and must not
+    // silently turn 30,000 into 30 (then clamp to 1,000).
+    process.env.MORNAI_DAILY_TOKEN_LIMIT = "30,000";
+    assert.equal(getDailyAiTokenLimit(), 30_000);
+    process.env.MORNAI_DAILY_REQUEST_LIMIT = "1,20";
+    assert.equal(getDailyAiRequestLimit(), 120);
+
     process.env.MORNAI_DAILY_TOKEN_LIMIT = "999999";
     assert.equal(getDailyAiTokenLimit(), 100_000);
   } finally {
@@ -122,4 +129,47 @@ test("Co-Founder quota uses the compact prompt context, not the complete stored 
   const noisyEstimate = estimateAiRequestReservation("/api/ai/co-founder-chat", noisy);
   assert.equal(noisyEstimate, baseEstimate);
   assert.ok(noisyEstimate < 30_000);
+});
+
+
+test("daily briefing compacts multi-startup accounts below the default request budget", () => {
+  const longText = "Startup context ".repeat(80);
+  const body = {
+    currentUser: {
+      name: "Founder", role: "founder", bio: longText,
+      skills: Array.from({ length: 30 }, () => longText),
+      onboarding: { goal: longText, motivation: longText, industry: longText },
+    },
+    startups: Array.from({ length: 8 }, (_, index) => ({
+      name: "Startup " + index,
+      tagline: longText,
+      industry: "SaaS",
+      pitch: longText,
+      problem: longText,
+      solution: longText,
+      targetCustomer: longText,
+      businessModel: longText,
+      currentChallenges: longText,
+      currentGoals: longText,
+      tractionDetails: longText,
+      techStack: Array.from({ length: 20 }, () => longText),
+      members: Array.from({ length: 20 }, () => ({ name: longText, role: longText, status: longText })),
+      openRoles: Array.from({ length: 20 }, () => ({ title: longText, status: longText, description: longText })),
+      roadmap: Array.from({ length: 20 }, () => ({ phase: longText, title: longText, status: longText, description: longText })),
+      tasks: Array.from({ length: 20 }, () => ({ title: longText, status: longText, priority: longText, deadline: longText })),
+    })),
+    appointments: Array.from({ length: 30 }, () => ({
+      startupName: longText, founderName: longText, talentName: longText,
+      roleTitle: longText, status: longText, type: longText, date: longText,
+      time: longText, pitchMessage: longText, aiPreparationBrief: longText,
+    })),
+    connections: Array.from({ length: 50 }, () => ({
+      fromName: longText, toName: longText, roleTitle: longText,
+      status: longText, startupName: longText, message: longText,
+      reason: longText, createdAtClient: longText,
+    })),
+  };
+
+  const estimate = estimateAiRequestReservation("/api/ai/daily-briefing", body);
+  assert.ok(estimate < 30_000, "daily briefing estimate should remain below 30,000 tokens; got " + estimate);
 });
