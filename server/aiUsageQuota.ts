@@ -275,6 +275,12 @@ function readStringField(fields: Record<string, any>, name: string): string {
   return typeof fields?.[name]?.stringValue === "string" ? fields[name].stringValue : "";
 }
 
+/** Firestore can reject a concurrent first-write when another request creates the missing quota document first. */
+export function isRetryableFirestoreTransactionStatus(status: unknown): boolean {
+  return ["ABORTED", "FAILED_PRECONDITION", "ALREADY_EXISTS"]
+    .includes(String(status || "").toUpperCase());
+}
+
 async function updateFirestoreQuota(
   uid: string,
   dayKey: string,
@@ -364,14 +370,25 @@ async function updateFirestoreQuota(
 
     if (commitResponse.ok) return { record: next, written: true };
 
-    const commitPayload = await commitResponse.json().catch(() => ({})) as { error?: { status?: string } };
-    if (
-      ["ABORTED", "FAILED_PRECONDITION"].includes(String(commitPayload.error?.status || "")) &&
-      attempt < 3
-    ) {
+    const commitPayload = await commitResponse.json().catch(() => ({})) as {
+      error?: { status?: string; message?: string; code?: number };
+    };
+    const firestoreStatus = String(commitPayload.error?.status || "UNKNOWN").toUpperCase();
+    if (isRetryableFirestoreTransactionStatus(firestoreStatus) && attempt < 3) {
+      // Start a fresh transaction and re-read the record. Another concurrent
+      // request may have created the document after this transaction saw 404.
       continue;
     }
-    throw new Error("Firestore could not save the AI quota record.");
+
+    // Preserve the actionable Firestore status in Render logs, but never log
+    // the document path (which contains the Firebase UID).
+    const safeMessage = String(commitPayload.error?.message || "Firestore commit failed")
+      .replaceAll(documentPath, "<quota-document>")
+      .slice(0, 240);
+    throw new Error(
+      "Firestore quota commit failed (HTTP " + commitResponse.status +
+      "; " + firestoreStatus + "): " + safeMessage,
+    );
   }
 
   throw new Error("Firestore AI quota transaction conflicted repeatedly.");
