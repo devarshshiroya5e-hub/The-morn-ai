@@ -16,7 +16,7 @@ import dotenv from "dotenv";
 import { transform } from "esbuild";
 import { parseGeneratedWebsiteResponse, validateGeneratedWebsite } from "./src/lib/websiteCodeGenerator";
 import { buildHeuristicMatchAnalysis } from "./src/lib/matchAnalysis";
-import { buildCoFounderContext } from "./src/lib/coFounderContext";
+import { buildCoFounderRequestContext, buildDailyBriefingContext } from "./src/lib/aiPromptContext";
 import { GROQ_FAST_TEXT_MODEL, buildGroqChatCompletionBody, extractGroqChatCompletionText } from "./src/lib/groqAi";
 import {
   WEBSITE_GENERATION_FALLBACK_TIMEOUT_MS,
@@ -764,7 +764,8 @@ app.post("/api/ai/co-founder-chat", async (req, res) => {
   const body = req.body || {};
   const startup = body.startup;
   const userProfile = body.userProfile;
-  const message = String(body.message || body.userPrompt || "").trim().slice(0, 2500);
+  const requestContext = buildCoFounderRequestContext(body);
+  const message = requestContext.message;
   const isContributor = userProfile?.role === "employee";
   const isFounder = userProfile?.role === "founder";
 
@@ -790,15 +791,9 @@ app.post("/api/ai/co-founder-chat", async (req, res) => {
     return res.status(403).json({ error: "You can only use AI Co-Founder with a startup you own." });
   }
 
-  const context = buildCoFounderContext(isFounder ? startup : null, userProfile);
+  const { context, safeHistory } = requestContext;
   const startupName = String((context.startup.identity as Record<string, unknown>)?.name || "your startup");
   const founderName = String(context.user.name || "Founder");
-  const safeHistory = Array.isArray(body.chatHistory)
-    ? body.chatHistory.slice(-4).map((entry: any) => ({
-        sender: entry?.sender === "ai" ? "ai" : "user",
-        text: String(entry?.text || "").slice(-450),
-      }))
-    : [];
   const ai = getAiClient();
 
   if (!ai) {
@@ -1394,7 +1389,7 @@ Return JSON:
 // 8. Personalized AI daily briefing
 app.post("/api/ai/daily-briefing", async (req, res) => {
   try {
-    const { currentUser, startups, appointments, connections } = req.body;
+    const { currentUser, startups, appointments, connections } = buildDailyBriefingContext(req.body);
     const ai = getAiClient();
     const fallback = {
       headline: currentUser?.role === "founder" ? "Protect the next milestone." : "Turn your strongest skill into your next conversation.",

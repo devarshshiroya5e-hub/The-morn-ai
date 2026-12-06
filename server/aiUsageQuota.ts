@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createSign } from "node:crypto";
 import type { RequestHandler } from "express";
+import { buildCoFounderRequestContext, buildDailyBriefingContext } from "../src/lib/aiPromptContext";
 
 type AiRequestUsage = {
   providerAttempts: number;
@@ -112,9 +113,25 @@ export function estimateAiRequestReservation(originalUrl: string, body: unknown)
   const endpoint = getEndpointName(originalUrl);
   const outputBudget = OUTPUT_TOKEN_BUDGETS[endpoint] ?? 1_000;
   const promptOverhead = PROMPT_OVERHEAD_BUDGETS[endpoint] ?? 1_000;
+
+  // Estimate the same compact, prompt-relevant fields that these routes send to
+  // the model. Raw Firestore documents can contain image URLs, metadata and
+  // unrelated records that never enter the prompt and must not exhaust quota.
+  let budgetRelevantBody = body ?? {};
+  try {
+    if (endpoint === "co-founder-chat") {
+      budgetRelevantBody = buildCoFounderRequestContext(body);
+    } else if (endpoint === "daily-briefing") {
+      budgetRelevantBody = buildDailyBriefingContext(body);
+    }
+  } catch {
+    // Keep the estimator fail-safe if malformed input cannot be summarized.
+    budgetRelevantBody = body ?? {};
+  }
+
   let serialized = "{}";
   try {
-    serialized = JSON.stringify(body ?? {}) || "{}";
+    serialized = JSON.stringify(budgetRelevantBody) || "{}";
   } catch {
     serialized = "{}";
   }
