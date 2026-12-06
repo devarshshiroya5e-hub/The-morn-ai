@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {
-  estimateAiRequestReservation,
+import { estimateAiRequestReservation,
   estimateAiTokens,
   getDailyAiTokenLimit,
   getDailyAiRequestLimit,
@@ -48,4 +47,74 @@ test("daily limits default to the launch-safe configuration and can be overridde
     if (previousRequestLimit === undefined) delete process.env.MORNAI_DAILY_REQUEST_LIMIT;
     else process.env.MORNAI_DAILY_REQUEST_LIMIT = previousRequestLimit;
   }
+});
+
+
+test("daily briefing quota ignores unrelated Firestore metadata and image fields", () => {
+  const compact = {
+    currentUser: { name: "Founder", role: "founder", title: "Builder", skills: ["Product"] },
+    startups: [{ name: "Northstar", industry: "SaaS", pitch: "Simple workflow software" }],
+    appointments: [{ startupName: "Northstar", status: "pending", date: "2026-12-06" }],
+    connections: [{ name: "Asha", role: "Designer", status: "connected" }],
+  };
+  const noisy = {
+    ...compact,
+    currentUser: {
+      ...compact.currentUser,
+      email: "founder@example.test",
+      avatarUrl: "https://images.example.test/" + "x".repeat(8_000),
+      privateFirestoreMetadata: "x".repeat(8_000),
+    },
+    startups: [{
+      ...compact.startups[0],
+      historyLogs: Array.from({ length: 30 }, () => ({ description: "x".repeat(1_000) })),
+      logoBase64: "x".repeat(8_000),
+    }],
+    appointments: [{
+      ...compact.appointments[0],
+      fullMessageThread: "x".repeat(8_000),
+      internalMetadata: "x".repeat(8_000),
+    }],
+    connections: [{
+      ...compact.connections[0],
+      profileDocument: "x".repeat(8_000),
+    }],
+  };
+
+  const baseEstimate = estimateAiRequestReservation("/api/ai/daily-briefing", compact);
+  const noisyEstimate = estimateAiRequestReservation("/api/ai/daily-briefing", noisy);
+  assert.equal(noisyEstimate, baseEstimate);
+  assert.ok(noisyEstimate < 30_000);
+});
+
+test("Co-Founder quota uses the compact prompt context, not the complete stored documents", () => {
+  const compact = {
+    startup: { name: "Northstar", problem: "Clinics lose time coordinating appointments." },
+    userProfile: { id: "uid-1", role: "founder", name: "Founder", skills: ["Product"] },
+    message: "Review the biggest risk.",
+    chatHistory: [{ sender: "user", text: "I am validating the problem." }],
+  };
+  const noisy = {
+    ...compact,
+    startup: {
+      ...compact.startup,
+      email: "private@example.test",
+      privateFiles: "x".repeat(20_000),
+      activityLogs: Array.from({ length: 20 }, () => ({ description: "x".repeat(1_000) })),
+    },
+    userProfile: {
+      ...compact.userProfile,
+      avatarUrl: "https://images.example.test/" + "x".repeat(5_000),
+      privateMetadata: "x".repeat(10_000),
+    },
+    chatHistory: [
+      ...compact.chatHistory,
+      ...Array.from({ length: 20 }, () => ({ sender: "ai", text: "Older archived chat".repeat(100) })),
+    ],
+  };
+
+  const baseEstimate = estimateAiRequestReservation("/api/ai/co-founder-chat", compact);
+  const noisyEstimate = estimateAiRequestReservation("/api/ai/co-founder-chat", noisy);
+  assert.equal(noisyEstimate, baseEstimate);
+  assert.ok(noisyEstimate < 30_000);
 });
