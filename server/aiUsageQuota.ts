@@ -288,11 +288,20 @@ async function updateFirestoreQuota(
     }
 
     const previousDay = readStringField(fields, "dayKey");
+    const currentDay = previousDay > dayKey ? previousDay : dayKey;
     const current: QuotaRecord = {
-      dayKey,
-      usedTokens: previousDay === dayKey ? readIntegerField(fields, "usedTokens") : 0,
-      requestCount: previousDay === dayKey ? readIntegerField(fields, "requestCount") : 0,
+      dayKey: currentDay,
+      usedTokens: previousDay === currentDay ? readIntegerField(fields, "usedTokens") : 0,
+      requestCount: previousDay === currentDay ? readIntegerField(fields, "requestCount") : 0,
     };
+
+    // Do not let a request that began before midnight UTC roll the quota record
+    // backwards after another request has already opened the new day's budget.
+    if (previousDay > dayKey) {
+      await rollbackFirestoreTransaction(accessToken, transaction);
+      return { record: current, written: false };
+    }
+
     const next = mutate(current);
     if (!next) {
       await rollbackFirestoreTransaction(accessToken, transaction);
@@ -344,6 +353,9 @@ async function updateLocalQuota(
   mutate: (current: QuotaRecord) => QuotaRecord | null,
 ): Promise<{ record: QuotaRecord; written: boolean }> {
   const currentRecord = localQuotaRecords.get(uid);
+  if (currentRecord && currentRecord.dayKey > dayKey) {
+    return { record: { ...currentRecord }, written: false };
+  }
   const current: QuotaRecord = currentRecord?.dayKey === dayKey
     ? { ...currentRecord }
     : { dayKey, usedTokens: 0, requestCount: 0 };
