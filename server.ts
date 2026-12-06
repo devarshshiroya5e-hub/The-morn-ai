@@ -98,16 +98,32 @@ app.use((req, res, next) => {
 });
 
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+const MAX_RATE_LIMIT_BUCKETS = 20_000;
 const createRateLimiter = (
   limit: number,
   windowMs: number,
-  keyFactory: (req: express.Request, res: express.Response) => string = (req) => `${req.ip}:${req.path}`,
+  keyFactory: (req: express.Request, res: express.Response) => string = (req) => String(req.ip || "unknown") + ":" + req.path,
 ) => (req: express.Request, res: express.Response, next: express.NextFunction) => {
   const key = keyFactory(req, res);
   const now = Date.now();
-  const existing = rateBuckets.get(key);
+  let existing = rateBuckets.get(key);
 
   if (!existing || now >= existing.resetAt) {
+    if (existing) rateBuckets.delete(key);
+
+    // An attacker can vary network identifiers to create many rate-limit keys.
+    // Clean expired entries and put a hard ceiling on the map to avoid memory growth.
+    if (rateBuckets.size >= MAX_RATE_LIMIT_BUCKETS) {
+      for (const [bucketKey, bucket] of rateBuckets) {
+        if (now >= bucket.resetAt) rateBuckets.delete(bucketKey);
+      }
+    }
+    if (rateBuckets.size >= MAX_RATE_LIMIT_BUCKETS) {
+      res.setHeader("Retry-After", "60");
+      res.status(429).json({ error: "MornAI is receiving too many requests. Please retry shortly." });
+      return;
+    }
+
     rateBuckets.set(key, { count: 1, resetAt: now + windowMs });
     next();
     return;
