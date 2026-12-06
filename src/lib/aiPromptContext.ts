@@ -93,35 +93,35 @@ export function buildDailyBriefingContext(bodyInput: unknown) {
   };
 
   const startups = Array.isArray(body.startups)
-    ? body.startups.slice(0, 8).map((item) => {
+    ? body.startups.slice(0, 3).map((item) => {
         const startup = asRecord(item);
         return {
           ...pickFields(startup, [
             "name", "tagline", "industry", "stage", "pitch", "problem",
             "solution", "targetCustomer", "businessModel", "currentChallenges",
             "currentGoals", "tractionDetails",
-          ], 500),
-          techStack: pickStringList(startup.techStack, 10, 70),
-          team: compactList(startup.members, 6, ["name", "role", "status"], 100),
-          openRoles: compactList(startup.openRoles, 6, ["title", "status", "description"], 180),
-          roadmap: compactList(startup.roadmap, 4, ["phase", "title", "status", "description"], 180),
-          tasks: compactList(startup.tasks, 4, ["title", "status", "priority", "deadline"], 140),
+          ], 260),
+          techStack: pickStringList(startup.techStack, 8, 60),
+          team: compactList(startup.members, 3, ["name", "role", "status"], 90),
+          openRoles: compactList(startup.openRoles, 3, ["title", "status", "description"], 150),
+          roadmap: compactList(startup.roadmap, 3, ["phase", "title", "status", "description"], 150),
+          tasks: compactList(startup.tasks, 3, ["title", "status", "priority", "deadline"], 120),
         };
       })
     : [];
 
   const appointments = Array.isArray(body.appointments)
-    ? body.appointments.slice(0, 8).map((item) => pickFields(asRecord(item), [
+    ? body.appointments.slice(0, 4).map((item) => pickFields(asRecord(item), [
         "startupName", "founderName", "talentName", "roleTitle", "status",
         "type", "date", "time", "pitchMessage", "aiPreparationBrief",
-      ], 180))
+      ], 140))
     : [];
 
   const connections = Array.isArray(body.connections)
-    ? body.connections.slice(0, 12).map((item) => pickFields(asRecord(item), [
+    ? body.connections.slice(0, 6).map((item) => pickFields(asRecord(item), [
         "fromName", "toName", "roleTitle", "status", "startupName",
         "message", "reason", "createdAtClient",
-      ], 180))
+      ], 140))
     : [];
 
   return { currentUser, startups, appointments, connections };
