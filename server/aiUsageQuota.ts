@@ -95,6 +95,14 @@ export function getDailyAiRequestLimit(): number {
   return readPositiveInteger(process.env.MORNAI_DAILY_REQUEST_LIMIT, DEFAULT_DAILY_REQUEST_LIMIT, 5, 500);
 }
 
+/** Safe runtime values for the public health endpoint; never expose credentials or user quota records. */
+export function getAiQuotaDiagnostics() {
+  return {
+    dailyTokenLimit: getDailyAiTokenLimit(),
+    dailyRequestLimit: getDailyAiRequestLimit(),
+  };
+}
+
 /** Conservative token estimate for pre-flight budgeting, not provider billing telemetry. */
 export function estimateAiTokens(value: string): number {
   return Math.ceil(Buffer.byteLength(value, "utf8") / 3.5);
