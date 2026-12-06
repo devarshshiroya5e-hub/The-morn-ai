@@ -48,7 +48,7 @@ function verifyClientBundleHasNoServerSecrets() {
       const filePath = directory + "/" + entry.name;
       if (entry.isDirectory()) {
         scan(filePath);
-      } else if (/\\.(?:js|mjs|cjs|css|json)$/i.test(entry.name)) {
+      } else if (/\.(?:js|mjs|cjs|css|json)$/i.test(entry.name)) {
         const source = fs.readFileSync(filePath, "utf8");
         const marker = forbiddenMarkers.find((value) => source.includes(value));
         if (marker || secretPatterns.some((pattern) => pattern.test(source))) {
