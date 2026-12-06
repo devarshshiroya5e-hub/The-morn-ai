@@ -58,7 +58,7 @@ export const PricingModal: React.FC<PricingModalProps> = ({ isOpen, onClose, cur
     <AnimatePresence>
       <motion.div className="fixed inset-0 z-[100] overflow-y-auto overscroll-contain bg-slate-950/35 p-3 sm:p-5" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
         <div className="flex min-h-full items-start justify-center py-1 sm:py-2">
-          <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }} transition={{ duration: .16, ease: 'easeOut' }} className="mornai-pricing-modal w-full max-w-6xl rounded-[28px]">
+          <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 10 }} transition={{ duration: .16, ease: 'easeOut' }} className="mornai-pricing-modal relative w-full max-w-6xl overflow-hidden rounded-[28px]">
             <div className="shrink-0 p-4 pb-3 sm:p-5 sm:pb-3">
               <div className="flex items-start justify-between gap-4">
             <div>
@@ -105,6 +105,28 @@ export const PricingModal: React.FC<PricingModalProps> = ({ isOpen, onClose, cur
                 : `Subscription amounts convert from USD into ${currency} using live exchange rates for ${regionLabel}. Set your country to India in Profile to see ₹ prices.`}
             </p>
           </div>
+            </div>
+
+            {/* Temporary availability layer; existing pricing UI remains intact underneath. */}
+            <div className="absolute inset-0 z-[110] flex items-center justify-center rounded-[28px] bg-white/75 p-6 text-center backdrop-blur-xl sm:p-10">
+              <div className="max-w-md">
+                <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl border border-violet-100 bg-white/90 text-violet-700 shadow-sm">
+                  <Sparkles className="h-6 w-6" />
+                </div>
+                <p className="mt-5 text-[10px] font-black uppercase tracking-[.22em] text-violet-600">MornAI Pro</p>
+                <h3 className="mt-2 text-3xl font-black tracking-tight text-slate-950">Coming soon</h3>
+                <p className="mt-3 text-sm leading-6 text-slate-600">
+                  MornAI Pro is not available yet. The existing free experience remains open while Pro is being prepared.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close pricing"
+                className="mornai-close-btn absolute right-4 top-4 z-[111]"
+              >
+                <X className="h-4 w-4" />
+              </button>
             </div>
           </motion.div>
         </div>
