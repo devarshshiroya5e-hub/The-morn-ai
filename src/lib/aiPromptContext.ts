@@ -112,15 +112,15 @@ export function buildDailyBriefingContext(bodyInput: unknown) {
 
   const appointments = Array.isArray(body.appointments)
     ? body.appointments.slice(0, 8).map((item) => pickFields(asRecord(item), [
-        "startupName", "founderName", "contributorName", "roleTitle", "status",
-        "type", "date", "time", "scheduledAt", "startTime", "purpose",
+        "startupName", "founderName", "talentName", "roleTitle", "status",
+        "type", "date", "time", "pitchMessage", "aiPreparationBrief",
       ], 180))
     : [];
 
   const connections = Array.isArray(body.connections)
     ? body.connections.slice(0, 12).map((item) => pickFields(asRecord(item), [
-        "name", "title", "role", "status", "startupName", "company",
-        "message", "reason", "createdAt",
+        "fromName", "toName", "roleTitle", "status", "startupName",
+        "message", "reason", "createdAtClient",
       ], 180))
     : [];
 
