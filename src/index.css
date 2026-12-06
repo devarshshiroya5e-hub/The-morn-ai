@@ -1043,3 +1043,45 @@ a,
     scroll-behavior: auto !important;
   }
 }
+
+
+/* Auth modal: prioritize low-latency scrolling and input response over live glass effects. */
+.mornai-auth-scroll {
+  background:
+    radial-gradient(ellipse at 12% 12%, rgba(196,181,253,.16), transparent 38%),
+    radial-gradient(ellipse at 88% 78%, rgba(125,211,252,.13), transparent 36%),
+    #fff;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+.mornai-auth-surface {
+  contain: layout paint;
+  will-change: opacity, transform;
+  transform: translate3d(0,0,0);
+  background: rgba(255,255,255,.97) !important;
+}
+.mornai-auth-content {
+  background: rgba(255,255,255,.96) !important;
+}
+.mornai-auth-field,
+.mornai-signup-field {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  transition: border-color .14s ease, box-shadow .14s ease, background-color .14s ease !important;
+}
+.mornai-auth-scroll .mornai-orb {
+  display: none !important;
+}
+.mornai-auth-scroll button,
+.mornai-auth-scroll input,
+.mornai-auth-scroll select {
+  touch-action: manipulation;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mornai-auth-scroll *,
+  .mornai-auth-scroll *::before,
+  .mornai-auth-scroll *::after {
+    animation-duration: .01ms !important;
+    transition-duration: .01ms !important;
+  }
+}

@@ -501,9 +501,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.48, ease: [0.16, 1, 0.3, 1] }}
+          transition={{ duration: 0.2, ease: 'easeOut' }}
           ref={scrollRef}
-          className="mornai-auth-scroll fixed inset-0 z-[100] h-[100dvh] max-h-[100dvh] overflow-x-hidden overflow-y-auto overscroll-y-contain bg-white/[0.74] backdrop-blur-2xl"
+          className="mornai-auth-scroll fixed inset-0 z-[100] h-[100dvh] max-h-[100dvh] overflow-x-hidden overflow-y-auto overscroll-y-contain bg-white/[0.96]"
           style={{ top: 0, left: 0, right: 0, bottom: 0 }}
         >
           <div className="mornai-ambient mornai-auth-ambient pointer-events-none absolute inset-0" aria-hidden="true">
@@ -514,11 +514,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
           <div className="relative min-h-[calc(100dvh-1.5rem)] px-3 py-3 sm:min-h-[calc(100dvh-2.5rem)] sm:px-5 sm:py-5">
             <motion.div
-              initial={{ opacity: 0, y: 28, scale: .965 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 20, scale: .985 }}
-              transition={{ duration: 0.58, ease: [0.16, 1, 0.3, 1] }}
-              className="mornai-auth-surface relative mx-auto w-full max-w-6xl overflow-hidden rounded-[36px] border border-white/85 bg-white/[0.62] shadow-[0_35px_120px_rgba(15,23,42,.14)] backdrop-blur-3xl"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 6 }}
+              transition={{ duration: 0.22, ease: 'easeOut' }}
+              className="mornai-auth-surface relative mx-auto w-full max-w-6xl overflow-hidden rounded-[36px] border border-white/85 bg-white/[0.96] shadow-[0_24px_70px_rgba(15,23,42,.12)]"
             >
               <div className="mornai-auth-nav">
                 <div className="flex items-center gap-3">
@@ -617,7 +617,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         initial={{ opacity: 0, x: 14, y: 4 }}
                         animate={{ opacity: 1, x: 0, y: 0 }}
                         exit={{ opacity: 0, x: -10, y: -2 }}
-                        transition={{ duration: .36, ease: [0.16, 1, 0.3, 1] }}
+                        transition={{ duration: .18, ease: 'easeOut' }}
                         className="mx-auto max-w-md pt-10 pb-10"
                       >
                         <Pill icon={<Sparkles className="h-3.5 w-3.5" />}>Welcome back</Pill>
@@ -669,7 +669,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                         initial={{ opacity: 0, x: 14, y: 5 }}
                         animate={{ opacity: 1, x: 0, y: 0 }}
                         exit={{ opacity: 0, x: -10, y: -2 }}
-                        transition={{ duration: .36, ease: [0.16, 1, 0.3, 1] }}
+                        transition={{ duration: .18, ease: 'easeOut' }}
                         className="mx-auto max-w-xl pb-10"
                       >
                         {step === 1 && (
@@ -691,9 +691,36 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                           <>
                             <Head n="02" title="Set up your profile" text="Choose your path and add only the information needed to make your account useful. You can complete the rest later." />
 
-                            <div className="mt-6 grid gap-3 sm:grid-cols-2">
-                              <Role selected={role === 'founder'} click={() => setRole('founder')} icon={<Rocket />} title="Founder / Co-founder" text="I'm building a startup and want to find the right people." />
-                              <Role selected={role === 'employee'} click={() => setRole('employee')} icon={<UsersRound />} title="Looking for work" text="I want to use my skills and join a startup team." />
+                            <div className="mt-6 grid gap-4 sm:grid-cols-2">
+                              <Select
+                                p="Which best describes you?"
+                                value={role === 'founder' ? 'Founder / Co-founder' : 'Contributor / Freelancer'}
+                                set={(value: string) => setRole(value === 'Founder / Co-founder' ? 'founder' : 'employee')}
+                                options={['Founder / Co-founder', 'Contributor / Freelancer']}
+                              />
+                              <Select
+                                p={role === 'founder' ? 'What is your main goal right now?' : 'What is your main career goal?'}
+                                value={goal}
+                                set={setGoal}
+                                required={false}
+                                options={role === 'founder'
+                                  ? ['Find a co-founder','Build my startup team','Validate my idea','Launch or grow my startup','Find collaborators']
+                                  : ['Find a startup role','Build my portfolio','Find freelance projects','Join an early-stage startup','Grow my professional network']}
+                              />
+                              <Select
+                                p="How do you prefer to collaborate?"
+                                value={workStyle}
+                                set={setWorkStyle}
+                                required={false}
+                                options={['Remote','Hybrid','In person','Flexible']}
+                              />
+                              <Select
+                                p={role === 'founder' ? 'What matters most in a teammate?' : 'What matters most in your next team?'}
+                                value={motivation}
+                                set={setMotivation}
+                                required={false}
+                                options={['Shared vision','Learning and growth','Equity or ownership','Paid opportunities','Flexible commitment','Meaningful impact']}
+                              />
                             </div>
 
                             <div className="relative mt-6">
@@ -782,14 +809,14 @@ const Field = ({ icon, type, placeholder, value, set, disabled, minLength }: any
   </motion.div>
 );
 
-const Select = ({ p, value, set, options }: any) => (
-  <label className="block">
-    <span className="mb-2 block text-xs font-bold text-slate-500">{p}</span>
+const Select = ({ p, value, set, options, required = true }: any) => (
+  <label className="block min-w-0">
+    <span className="mb-2 block text-xs font-bold text-slate-600">{p}</span>
     <select
-      required
+      required={required}
       value={value}
       onChange={(e) => set(e.target.value)}
-      className="mornai-signup-field w-full rounded-2xl px-4 py-3.5 text-sm text-slate-700 outline-none backdrop-blur-2xl transition-all focus:bg-white/80"
+      className="mornai-signup-field w-full rounded-2xl px-4 py-3.5 text-sm text-slate-700 outline-none transition-colors focus:border-indigo-300 focus:bg-white"
     >
       <option value="">Select...</option>
       {options.map((option: string) => <option key={option}>{option}</option>)}
