@@ -6,6 +6,7 @@ import { buildCoFounderRequestContext, buildDailyBriefingContext } from "../src/
 type AiRequestUsage = {
   providerAttempts: number;
   providerFailures: boolean;
+  failedProviderAttempts: number;
   hasProviderUsage: boolean;
   actualTokens: number;
 };
@@ -30,7 +31,7 @@ const MAX_ACTIVE_REQUESTS_PER_USER = 2;
 const MAX_ACTIVE_REQUESTS_GLOBAL = 12;
 // Allow a primary provider plus a bounded chain of backup models without
 // letting a single request fan out into an unbounded number of paid attempts.
-const MAX_PROVIDER_ATTEMPTS_PER_REQUEST = 6;
+const MAX_PROVIDER_ATTEMPTS_PER_REQUEST = 10;
 const FIRESTORE_SCOPE = "https://www.googleapis.com/auth/datastore";
 const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
 const usageStorage = new AsyncLocalStorage<AiRequestUsage>();
@@ -494,6 +495,7 @@ export function createAiRequestContext(): RequestHandler {
     usageStorage.run({
       providerAttempts: 0,
       providerFailures: false,
+      failedProviderAttempts: 0,
       hasProviderUsage: false,
       actualTokens: 0,
     }, next);
@@ -511,7 +513,9 @@ export function markAiProviderAttempt(): void {
 
 export function markAiProviderFailure(): void {
   const context = usageStorage.getStore();
-  if (context) context.providerFailures = true;
+  if (!context) return;
+  context.providerFailures = true;
+  context.failedProviderAttempts += 1;
 }
 
 export function recordAiProviderUsage(tokens: number): void {
@@ -524,17 +528,21 @@ export function recordAiProviderUsage(tokens: number): void {
 export function getSafeUsageCharge(context: AiRequestUsage, reservedTokens: number): number {
   if (context.providerAttempts === 0) return 0;
 
-  // A failed primary followed by a successful fallback is still one successful
-  // user request. When the successful provider reports usage, use that actual
-  // count instead of multiplying the entire reservation by every failed model
-  // attempt. That previous behavior could exhaust a user's daily allowance
-  // several times faster than actual successful token usage.
-  if (context.hasProviderUsage) return Math.max(0, context.actualTokens);
+  // Charge reported/estimated usage for every successful provider response,
+  // plus a conservative reservation for each failed provider attempt. A failed
+  // attempt may have timed out after the provider accepted and billed it.
+  const successfulUsage = context.hasProviderUsage
+    ? Math.max(0, context.actualTokens)
+    : 0;
+  const failedAttemptReserve = Math.max(0, context.failedProviderAttempts) * reservedTokens;
 
-  // If no provider reported usage, the request may have timed out after the
-  // provider accepted it. Retain a conservative reservation per attempt so a
-  // timeout/retry sequence cannot evade the user's usage budget.
-  return reservedTokens * Math.max(1, context.providerAttempts);
+  // A provider attempt that somehow returned neither a failure nor usage is
+  // charged one reservation rather than being treated as free.
+  const unaccountedAttempts = Math.max(
+    0,
+    context.providerAttempts - context.failedProviderAttempts - (context.hasProviderUsage ? 1 : 0),
+  );
+  return successfulUsage + failedAttemptReserve + unaccountedAttempts * reservedTokens;
 }
 
 function releaseActiveRequest(uid: string): void {
