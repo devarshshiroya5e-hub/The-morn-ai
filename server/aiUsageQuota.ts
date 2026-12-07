@@ -326,7 +326,7 @@ async function updateFirestoreQuota(
     if (!beginResponse.ok || typeof beginPayload.transaction !== "string") {
       const status = String(beginPayload.error?.status || "UNKNOWN").toUpperCase();
       const message = String(beginPayload.error?.message || "Firestore transaction start failed")
-        .replace(/[\\r\\n\\t]+/g, " ").slice(0, 180);
+        .replace(/[\r\n\t]+/g, " ").slice(0, 180);
       if (status === "ABORTED" && attempt < 3) continue;
       throw new Error(
         "Firestore beginTransaction failed (HTTP " + beginResponse.status +
@@ -356,7 +356,7 @@ async function updateFirestoreQuota(
       const message = String(payload.error?.message || "Firestore quota read failed")
         .replaceAll(documentUrl, "<quota-document>")
         .replaceAll(documentName, "<quota-document>")
-        .replace(/[\\r\\n\\t]+/g, " ").slice(0, 180);
+        .replace(/[\r\n\t]+/g, " ").slice(0, 180);
       throw new Error(
         "Firestore quota read failed (HTTP " + readResponse.status +
         "; " + status + "): " + message,
