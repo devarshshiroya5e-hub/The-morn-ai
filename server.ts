@@ -42,11 +42,12 @@ app.use((req, res, next) => {
   next();
 });
 
-app.use(express.json({ limit: "64kb" }));
+
 
 app.use((req, res, next) => {
   // Defense-in-depth headers for API responses. Firebase Hosting applies the
   // same baseline headers to static pages via firebase.json.
+  if (req.secure) res.setHeader("Strict-Transport-Security", "max-age=31536000");
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("X-Frame-Options", "DENY");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
@@ -150,6 +151,10 @@ const createRateLimiter = (
 };
 
 app.use("/api/ai", createRateLimiter(40, 60_000));
+
+// Reject repeated AI traffic from the same network before spending CPU parsing
+// attacker-controlled JSON. The authenticated per-account limiter runs below.
+app.use(express.json({ limit: "64kb" }));
 
 //
 // Protect AI routes against direct API abuse. CORS is only a browser policy and is

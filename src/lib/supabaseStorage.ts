@@ -269,7 +269,7 @@ async function verifyPublicImageUrl(publicUrl: string): Promise<void> {
 
   const failure = new Error(
     'Supabase accepted the upload, but the public image URL could not be verified. ' +
-    lastFailure + ' Public URL: ' + publicUrl
+    lastFailure
   ) as SupabaseStorageError;
   failure.code = 'supabase/public-image-unavailable';
   throw failure;
@@ -384,7 +384,10 @@ export async function uploadStartupBrandAsset({
     // Preserve the uploaded object on verification failure. Automatically
     // deleting it hides whether Storage created the object and prevents useful
     // diagnostics in the Supabase dashboard.
-    console.error('MornAI public image verification failed:', { objectPath, publicUrl, error: verificationError });
+    const errorCode = verificationError && typeof verificationError === 'object' && 'code' in verificationError
+      ? String((verificationError as { code?: unknown }).code || 'unknown')
+      : 'unknown';
+    console.error('MornAI public image verification failed:', errorCode);
     throw verificationError;
   }
 

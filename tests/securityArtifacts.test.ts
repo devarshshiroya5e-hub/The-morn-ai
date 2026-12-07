@@ -9,6 +9,7 @@ const firestoreRules = fs.readFileSync(path.join(root, "firestore.rules"), "utf8
 const storageRules = fs.readFileSync(path.join(root, "storage.rules"), "utf8");
 const aiClient = fs.readFileSync(path.join(root, "src", "lib", "mornaiAi.ts"), "utf8");
 const aiQuota = fs.readFileSync(path.join(root, "server", "aiUsageQuota.ts"), "utf8");
+const supabaseStorage = fs.readFileSync(path.join(root, "src", "lib", "supabaseStorage.ts"), "utf8");
 const runtimeEntry = fs.readFileSync(path.join(root, "src", "main.tsx"), "utf8");
 const pricingModal = fs.readFileSync(path.join(root, "src", "components", "PricingModal.tsx"), "utf8");
 const buildScript = fs.readFileSync(path.join(root, "scripts", "render-build.cjs"), "utf8");
@@ -93,4 +94,44 @@ test("client source does not contain server-only provider credentials", () => {
     assert.doesNotMatch(fs.readFileSync(filePath, "utf8"), forbidden, filePath + " must not contain server credentials.");
   }
   assert.match(buildScript, /verifyClientBundleHasNoServerSecrets/);
+});
+
+
+test("AI request abuse controls run before JSON parsing and HTTPS responses enable HSTS", () => {
+  const ipLimitIndex = server.indexOf('app.use("/api/ai", createRateLimiter(40, 60_000));');
+  const bodyParserIndex = server.indexOf('app.use(express.json({ limit: "64kb" }));');
+  assert.ok(ipLimitIndex >= 0 && bodyParserIndex > ipLimitIndex,
+    "the unauthenticated AI IP limit must run before parsing request JSON");
+  assert.match(server, /if \(req\.secure\) res\.setHeader\("Strict-Transport-Security", "max-age=31536000"\)/);
+
+  const firebaseConfig = JSON.parse(fs.readFileSync(path.join(root, "firebase.json"), "utf8"));
+  const hostingHeaders = firebaseConfig.hosting[0].headers.find((entry: { source: string }) => entry.source === "**")?.headers ?? [];
+  assert.ok(hostingHeaders.some((header: { key: string; value: string }) =>
+    header.key === "Strict-Transport-Security" && header.value === "max-age=31536000"));
+});
+
+test("Firestore remains deny-by-default and AI quotas cannot be read or changed by clients", () => {
+  assert.match(firestoreRules, /match \/aiUsage\/\{userId\}\s*\{\s*allow read, write: if false;/);
+  assert.match(firestoreRules, /match \/\{document=\*\*\}\s*\{\s*allow read, write: if false;/);
+  assert.match(firestoreRules, /match \/users\/\{userId\}\s*\{\s*allow read, create, update, delete: if isUser\(userId\);/);
+});
+
+test("frontend artifact secret scanning includes source maps and common server credential families", () => {
+  assert.match(buildScript, /json\|map/);
+  for (const marker of [
+    "OPENAI_API_KEY",
+    "ANTHROPIC_API_KEY",
+    "SUPABASE_SERVICE_ROLE_KEY",
+    "STRIPE_SECRET_KEY",
+    "GOOGLE_APPLICATION_CREDENTIALS",
+  ]) {
+    assert.ok(buildScript.includes(marker), "expected build scanner marker " + marker);
+  }
+});
+
+
+test("client storage diagnostics never print account object paths or public image URLs", () => {
+  assert.match(supabaseStorage, /console\.error\('MornAI public image verification failed:', errorCode\)/);
+  assert.doesNotMatch(supabaseStorage, /console\.error\('MornAI public image verification failed:',\s*\{\s*objectPath,\s*publicUrl/);
+  assert.doesNotMatch(supabaseStorage, /lastFailure \+ ' Public URL: ' \+ publicUrl/);
 });

@@ -35,11 +35,23 @@ function verifyClientBundleHasNoServerSecrets() {
     "GEMINI_API_KEY",
     "FIREBASE_QUOTA_SERVICE_ACCOUNT_JSON",
     "FIREBASE_SERVICE_ACCOUNT_JSON",
+    "FIREBASE_PRIVATE_KEY",
+    "GOOGLE_APPLICATION_CREDENTIALS",
+    "OPENAI_API_KEY",
+    "ANTHROPIC_API_KEY",
+    "SUPABASE_SERVICE_ROLE_KEY",
+    "SUPABASE_SECRET_KEY",
+    "STRIPE_SECRET_KEY",
     "-----BEGIN PRIVATE KEY-----",
   ];
   const secretPatterns = [
     /sk-or-v1-[A-Za-z0-9_-]{20,}/,
     /gsk_[A-Za-z0-9_-]{20,}/,
+    /sk-(?:proj-|live-|test-)?[A-Za-z0-9_-]{24,}/,
+    /sk-ant-api03-[A-Za-z0-9_-]{20,}/,
+    /sb_secret_[A-Za-z0-9_-]{20,}/,
+    /(?:ghp|gho|ghu|ghs)_[A-Za-z0-9]{20,}/,
+    /github_pat_[A-Za-z0-9_]{20,}/,
     /-----BEGIN (?:RSA )?PRIVATE KEY-----/,
   ];
 
@@ -48,7 +60,7 @@ function verifyClientBundleHasNoServerSecrets() {
       const filePath = directory + "/" + entry.name;
       if (entry.isDirectory()) {
         scan(filePath);
-      } else if (/\.(?:js|mjs|cjs|css|json)$/i.test(entry.name)) {
+      } else if (/\.(?:js|mjs|cjs|css|json|map)$/i.test(entry.name)) {
         const source = fs.readFileSync(filePath, "utf8");
         const marker = forbiddenMarkers.find((value) => source.includes(value));
         if (marker || secretPatterns.some((pattern) => pattern.test(source))) {

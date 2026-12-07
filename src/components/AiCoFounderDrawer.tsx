@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { collection, doc, getDocs, limit, orderBy, query, setDoc } from 'firebase/firestore';
 import { Startup, User } from '../types';
 import { db } from '../lib/firebase';
+import { AiMessageContent } from './AiMessageContent';
 import { postMornAI } from '../lib/mornaiAi';
 import {
   ArrowUp, Bot, BrainCircuit, Clock3, Menu, MessageSquare, Plus, Sparkles, UserRound, X,
@@ -61,6 +62,7 @@ export const AiCoFounderDrawer: React.FC<AiCoFounderDrawerProps> = ({
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
+  const [animatingMessageId, setAnimatingMessageId] = useState<string | null>(null);
   const [loadingHistory, setLoadingHistory] = useState(true);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [saveError, setSaveError] = useState('');
@@ -70,6 +72,7 @@ export const AiCoFounderDrawer: React.FC<AiCoFounderDrawerProps> = ({
   const chatCollection = useMemo(() => collection(db, 'users', currentUser.id, 'aiChats'), [currentUser.id]);
 
   const loadChat = useCallback(async (chatId: string) => {
+    setAnimatingMessageId(null);
     setLoadingHistory(true);
     setActiveChatId(chatId);
     setSaveError('');
@@ -115,6 +118,7 @@ export const AiCoFounderDrawer: React.FC<AiCoFounderDrawerProps> = ({
 
   useEffect(() => {
     if (isOpen) void loadThreads();
+    else setAnimatingMessageId(null);
   }, [isOpen, loadThreads]);
 
   useEffect(() => {
@@ -123,6 +127,7 @@ export const AiCoFounderDrawer: React.FC<AiCoFounderDrawerProps> = ({
   }, [messages, loading]);
 
   const startNewChat = () => {
+    setAnimatingMessageId(null);
     setActiveChatId(null);
     setMessages([]);
     setInput('');
@@ -200,6 +205,7 @@ export const AiCoFounderDrawer: React.FC<AiCoFounderDrawerProps> = ({
       createdAt: Date.now(),
     };
     setMessages((previous) => [...previous, aiMessage]);
+    setAnimatingMessageId(aiMessage.id);
     try {
       await Promise.all([
         setDoc(doc(db, 'users', currentUser.id, 'aiChats', chatId, 'messages', aiMessage.id), aiMessage),
@@ -276,7 +282,7 @@ export const AiCoFounderDrawer: React.FC<AiCoFounderDrawerProps> = ({
               <article key={message.id} className={'flex items-start gap-3 ' + (message.sender === 'user' ? 'justify-end' : 'justify-start')}>
                 {message.sender === 'ai' && <span className="mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-violet-600 to-indigo-600 text-white shadow-md shadow-violet-200"><Bot className="h-4 w-4" /></span>}
                 <div className={(message.sender === 'user' ? 'max-w-[88%] rounded-[22px] rounded-br-md bg-gradient-to-br from-violet-600 to-indigo-600 text-white shadow-lg shadow-violet-200/50' : 'max-w-[92%] rounded-[22px] rounded-bl-md border border-violet-100 bg-white text-slate-800 shadow-sm') + ' px-4 py-3.5 sm:px-5 sm:py-4'}>
-                  <div className="whitespace-pre-wrap break-words text-[13px] leading-7 sm:text-sm">{message.text}</div>
+                  <div className="break-words text-[13px] leading-7 sm:text-sm">{message.sender === 'ai' ? <AiMessageContent text={message.text} animate={message.id === animatingMessageId} /> : <span className="whitespace-pre-wrap">{message.text}</span>}</div>
                 </div>
                 {message.sender === 'user' && <span className="mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-xl border border-violet-100 bg-white text-violet-600"><UserRound className="h-4 w-4" /></span>}
               </article>
