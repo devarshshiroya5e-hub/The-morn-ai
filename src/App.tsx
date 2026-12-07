@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { collection, doc, getDoc, getDocs, onSnapshot, query, limit, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore';
 import { auth, db } from './lib/firebase';
+import './lib/mornaiAiDiagnostics';
 import { Navbar } from './components/Navbar';
 import { LegalModal } from './components/LegalModal';
 import { IncomingCallOverlay, IncomingCallInfo } from './components/IncomingCallOverlay';
