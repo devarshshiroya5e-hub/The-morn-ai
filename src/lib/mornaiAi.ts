@@ -398,8 +398,8 @@ export async function postMornAI<T = any>(endpoint: MornAIEndpoint, body: unknow
     const timeoutMs = endpoint === "website-generate"
       ? WEBSITE_GENERATION_CLIENT_TIMEOUT_MS
       : endpoint === "generate-role-post"
-        ? 40_000
-        : base === RENDER_MORNAI_API ? 50_000 : 20_000;
+        ? 65_000
+        : base === RENDER_MORNAI_API ? 80_000 : 20_000;
 
     try {
       // Strip non-prompt Firestore metadata and large image/history fields before
