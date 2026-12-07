@@ -426,6 +426,7 @@ async function openRouterGenerateContent(options: AiGenerateOptions) {
     if (!keys.length) continue;
 
     for (const key of keys) {
+      let attemptStarted = false;
       try {
         const body: Record<string, unknown> = {
           model,
@@ -467,6 +468,7 @@ async function openRouterGenerateContent(options: AiGenerateOptions) {
           // Keep the same deadline active while reading the body. OpenRouter may send
           // headers before the model finishes writing the actual HTML response.
           markAiProviderAttempt();
+          attemptStarted = true;
           response = await fetch(
             "https://openrouter.ai/api/v1/chat/completions",
             { method: "POST", headers, body: JSON.stringify(body), signal: controller.signal },
@@ -512,7 +514,9 @@ async function openRouterGenerateContent(options: AiGenerateOptions) {
         );
         return { text: String(text) };
       } catch (error) {
-        markAiProviderFailure();
+        // A cap/context error before dispatch did not reach the provider and
+        // must not consume a billable-failure reservation.
+        if (attemptStarted) markAiProviderFailure();
         const timedOut = error instanceof Error && error.name === "AbortError";
         const message = error instanceof Error ? error.message : String(error);
         lastAiProviderFailure = {
@@ -556,6 +560,7 @@ async function groqGenerateContent(options: AiGenerateOptions) {
     });
 
     markAiProviderAttempt();
+    failureRecorded = false;
     const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
       headers: {
