@@ -149,13 +149,13 @@ export const AiMessageContent: React.FC<AiMessageContentProps> = ({ text, animat
     }
 
     let current = 0;
-    const step = Math.max(8, Math.min(28, Math.ceil(text.length / 90)));
+    const step = Math.max(2, Math.min(4, Math.ceil(text.length / 160)));
     setVisibleLength(0);
     const interval = window.setInterval(() => {
       current = Math.min(text.length, current + step);
       setVisibleLength(current);
       if (current >= text.length) window.clearInterval(interval);
-    }, 18);
+    }, 24);
 
     return () => window.clearInterval(interval);
   }, [text, animate]);
