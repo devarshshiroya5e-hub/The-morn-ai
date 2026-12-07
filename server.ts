@@ -566,7 +566,6 @@ async function groqGenerateContent(options: AiGenerateOptions) {
     const payload: any = await response.json().catch(() => ({}));
 
     if (!response.ok) {
-      markAiProviderFailure();
       const message = String(payload?.error?.message || "Groq request failed (" + response.status + ")");
       lastAiProviderFailure = {
         at: new Date().toISOString(),
@@ -579,7 +578,6 @@ async function groqGenerateContent(options: AiGenerateOptions) {
 
     const text = extractGroqChatCompletionText(payload);
     if (!text) {
-      markAiProviderFailure();
       throw new Error("Groq returned an empty response.");
     }
     const reportedUsage = Number(payload?.usage?.total_tokens) ||
