@@ -119,21 +119,24 @@ test("a successful fallback charges reported usage instead of multiplying the re
   assert.equal(getSafeUsageCharge({
     providerAttempts: 3,
     providerFailures: true,
+    failedProviderAttempts: 2,
     hasProviderUsage: true,
     actualTokens: 842,
-  }, 5_000), 842);
+  }, 5_000), 10_842);
 });
 
 test("an entirely failed provider chain keeps conservative reservations", () => {
   assert.equal(getSafeUsageCharge({
     providerAttempts: 3,
     providerFailures: true,
+    failedProviderAttempts: 3,
     hasProviderUsage: false,
     actualTokens: 0,
   }, 5_000), 15_000);
   assert.equal(getSafeUsageCharge({
     providerAttempts: 0,
     providerFailures: false,
+    failedProviderAttempts: 0,
     hasProviderUsage: false,
     actualTokens: 0,
   }, 5_000), 0);
