@@ -8,6 +8,7 @@ import {
   verifyAiQuotaStorage,
   markAiProviderAttempt,
   markAiProviderFailure,
+  isNonBillableProviderHttpStatus,
   recordAiProviderUsage,
 } from "./server/aiUsageQuota";
 import path from "path";
@@ -479,7 +480,7 @@ async function openRouterGenerateContent(options: AiGenerateOptions) {
         }
 
         if (!response.ok) {
-          markAiProviderFailure();
+          markAiProviderFailure(!isNonBillableProviderHttpStatus(response.status));
           const providerMessage =
             payload?.error?.message ||
             "OpenRouter request failed (" + response.status + ")";
@@ -542,6 +543,7 @@ async function groqGenerateContent(options: AiGenerateOptions) {
   const timeoutMs = options.config?.requestTimeoutMs ?? 12_000;
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
+  let failureRecorded = false;
   try {
     const groqMessages = normalizeMessages(options.contents).map((message: any) => ({
       role: message.role === "assistant" ? ("assistant" as const) : ("user" as const),
@@ -566,6 +568,8 @@ async function groqGenerateContent(options: AiGenerateOptions) {
     const payload: any = await response.json().catch(() => ({}));
 
     if (!response.ok) {
+      markAiProviderFailure(!isNonBillableProviderHttpStatus(response.status));
+      failureRecorded = true;
       const message = String(payload?.error?.message || "Groq request failed (" + response.status + ")");
       lastAiProviderFailure = {
         at: new Date().toISOString(),
@@ -589,7 +593,7 @@ async function groqGenerateContent(options: AiGenerateOptions) {
     );
     return { text };
   } catch (error) {
-    markAiProviderFailure();
+    if (!failureRecorded) markAiProviderFailure();
     const message = error instanceof Error ? error.message : String(error);
     lastAiProviderFailure = {
       at: new Date().toISOString(),
