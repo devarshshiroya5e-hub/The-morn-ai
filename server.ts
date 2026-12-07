@@ -325,6 +325,7 @@ type AiGenerateOptions = {
     skipOpenRouterFallback?: boolean;
   };
 };
+const GEMINI_FALLBACK_MODEL = "gemini-3.8-flash";
 let geminiClient: GoogleGenAI | null = null;
 let lastAiProviderFailure: {
   at: string;
@@ -332,14 +333,34 @@ let lastAiProviderFailure: {
   status?: number;
   message: string;
 } | null = null;
+
+function toGeminiGenerationConfig(config?: AiGenerateOptions["config"]) {
+  const result: Record<string, unknown> = {};
+  if (typeof config?.maxTokens === "number") result.maxOutputTokens = config.maxTokens;
+  if (typeof config?.temperature === "number") result.temperature = config.temperature;
+  if (typeof config?.responseMimeType === "string") result.responseMimeType = config.responseMimeType;
+  return Object.keys(result).length ? result : undefined;
+}
+
 function getGeminiClient(): GoogleGenAI | null {
-  if (!geminiClient && process.env.GEMINI_API_KEY) geminiClient = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY, httpOptions: { headers: { "User-Agent": "mornai-production" } } });
+  if (!geminiClient && process.env.GEMINI_API_KEY) {
+    geminiClient = new GoogleGenAI({
+      apiKey: process.env.GEMINI_API_KEY,
+      httpOptions: { headers: { "User-Agent": "mornai-production" }, timeout: 20_000 },
+    });
+  }
   return geminiClient;
 }
 function uniqueKeys(values: Array<string | undefined>) { return Array.from(new Set(values.map((value) => String(value || "").trim()).filter(Boolean))); }
 function keysForModel(model: string) {
   if (model === OPENROUTER_FREE_ROUTER_MODEL) {
-    return uniqueKeys([process.env.OPENROUTER_API_KEY, process.env.OPENROUTER_API_KEY_1]);
+    return uniqueKeys([
+      process.env.OPENROUTER_API_KEY,
+      process.env.OPENROUTER_API_KEY_1,
+      process.env.OPENROUTER_API_KEY_NEMOTRON_ULTRA,
+      process.env.OPENROUTER_API_KEY_NEMOTRON_SUPER,
+      process.env.OPENROUTER_API_KEY_GEMMA,
+    ]);
   }
   const isUltra = model === PAID_MODEL_IDS.ultra || model === FREE_MODEL_IDS.ultra;
   const isSuper = model === PAID_MODEL_IDS.super || model === FREE_MODEL_IDS.super;
@@ -658,9 +679,9 @@ function getAiClient() {
           try {
             markAiProviderAttempt();
             const response = await gemini.models.generateContent({
-              model: "gemini-2.0-flash",
+              model: GEMINI_FALLBACK_MODEL,
               contents: options.contents as any,
-              config: options.config as any,
+              config: toGeminiGenerationConfig(options.config) as any,
             });
             const usage = (response as any).usageMetadata || {};
             const reportedUsage = Number(usage.totalTokenCount) ||
@@ -754,13 +775,22 @@ async function probeOpenRouter(): Promise<ProviderProbe> {
       });
       const payload: any = await response.json().catch(() => null);
       if (response.ok && payload?.data) {
-        const freeRemaining = Number(payload.data?.free_model_daily_requests?.remaining);
-        const creditRemaining = Number(payload.data?.limit_remaining);
-        if (Number.isFinite(freeRemaining) && freeRemaining <= 0) {
-          return { state: "free_model_limit_reached", httpStatus: response.status };
+        const freeRemainingValue = payload.data?.free_model_daily_requests?.remaining;
+        const creditRemainingValue = payload.data?.limit_remaining;
+        const freeRemaining = Number(freeRemainingValue);
+        const creditRemaining = Number(creditRemainingValue);
+
+        if (MODEL_IDS === FREE_MODEL_IDS) {
+          if (freeRemainingValue != null && Number.isFinite(freeRemaining) && freeRemaining <= 0) {
+            last = { state: "free_model_limit_reached", httpStatus: response.status };
+            continue;
+          }
+          return { state: "ready", httpStatus: response.status };
         }
-        if (Number.isFinite(creditRemaining) && creditRemaining <= 0) {
-          return { state: "credit_limit_reached", httpStatus: response.status };
+
+        if (creditRemainingValue != null && Number.isFinite(creditRemaining) && creditRemaining <= 0) {
+          last = { state: "credit_limit_reached", httpStatus: response.status };
+          continue;
         }
         return { state: "ready", httpStatus: response.status };
       }
@@ -798,11 +828,22 @@ async function probeGemini(): Promise<ProviderProbe> {
   if (!apiKey) return { state: "not_configured" };
   try {
     const response = await fetch(
-      "https://generativelanguage.googleapis.com/v1beta/models?key=" + encodeURIComponent(apiKey),
-      { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(6_000) },
+      "https://generativelanguage.googleapis.com/v1beta/models",
+      {
+        headers: { Accept: "application/json", "x-goog-api-key": apiKey },
+        signal: AbortSignal.timeout(6_000),
+      },
     );
-    if (response.ok) return { state: "ready", httpStatus: response.status };
-    return { state: providerStateFromHttpStatus(response.status), httpStatus: response.status };
+    if (!response.ok) {
+      return { state: providerStateFromHttpStatus(response.status), httpStatus: response.status };
+    }
+    const payload: any = await response.json().catch(() => null);
+    const available = Array.isArray(payload?.models) && payload.models.some((model: any) =>
+      String(model?.name || "").endsWith("/" + GEMINI_FALLBACK_MODEL)
+      && Array.isArray(model?.supportedGenerationMethods)
+      && model.supportedGenerationMethods.includes("generateContent"),
+    );
+    return { state: available ? "ready" : "model_unavailable", httpStatus: response.status };
   } catch {
     return { state: "unavailable" };
   }
@@ -831,7 +872,7 @@ app.get(
       quotaStorage = { state: "ready" };
     } catch (error) {
       const detail = error instanceof Error ? error.message : "Quota storage probe failed.";
-      const statusMatch = detail.match(/HTTP \\d+; ([A-Z_]+)/);
+      const statusMatch = detail.match(/HTTP \d+; ([A-Z_]+)/);
       const code = statusMatch?.[1]
         || (detail.includes("Missing server-only Firestore quota service-account")
           ? "MISSING_SERVICE_ACCOUNT"
@@ -839,7 +880,7 @@ app.get(
       quotaStorage = {
         state: "not_ready",
         code,
-        detail: detail.replace(/[\\r\\n\\t]+/g, " ").slice(0, 220),
+        detail: detail.replace(/[\r\n\t]+/g, " ").slice(0, 220),
       };
     }
 
@@ -1012,7 +1053,7 @@ Keep normal answers around 150-300 words and simple answers under 150 words. Use
         fallbackRequestTimeoutMs: 7_000,
         maxKeyAttempts: 1,
         stopOnTimeout: true,
-        skipGeminiFallback: true,
+        skipGeminiFallback: false,
       },
     });
 
@@ -1227,13 +1268,13 @@ app.post("/api/ai/generate-role-post", async (req, res) => {
           responseMimeType: "application/json",
           maxTokens: 650,
           temperature: 0.2,
-          requestTimeoutMs: 7_000,
-          fallbackRequestTimeoutMs: 4_000,
-          // Groq remains the fast primary. OpenRouter is a bounded second
-          // provider, with free-only model fallback when paid models are off.
+          requestTimeoutMs: 9_000,
+          fallbackRequestTimeoutMs: 6_000,
+          // Groq remains the fast primary. OpenRouter model fallbacks are
+          // free-only unless MORNAI_USE_PAID_MODELS is explicitly enabled.
           disableModelFallbacks: false,
           stopOnTimeout: true,
-          skipGeminiFallback: true,
+          skipGeminiFallback: false,
           skipOpenRouterFallback: false,
           maxKeyAttempts: 1,
         },
