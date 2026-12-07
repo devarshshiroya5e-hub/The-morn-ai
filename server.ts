@@ -659,15 +659,26 @@ function getAiClient() {
           }
         }
 
-        // Keep the fast assistant usable if Groq is temporarily unavailable.
-        // Do not send the Groq model ID to a different provider.
+        // Keep the requested model on OpenRouter first when it is available.
+        // Groq is the next independent provider for text-only tasks, including
+        // endpoints whose preferred model is not itself a Groq model.
         if (hasOpenRouter) {
           const fallbackModel = wantsGroq ? FAST_FREE_TEXT_MODEL : model;
           try {
             return await openRouterGenerateContent({ ...options, model: fallbackModel });
           } catch (error) {
             console.error("OpenRouter AI fallback failed:", error);
-            if (options.config?.skipGeminiFallback) throw error;
+          }
+        }
+
+        // A configured Groq key must remain useful even when a route requested
+        // an OpenRouter-specific model. The selected fallback is a supported
+        // text model, not the original provider-specific model identifier.
+        if (hasGroq && !wantsGroq) {
+          try {
+            return await groqGenerateContent({ ...options, model: GROQ_FAST_TEXT_MODEL });
+          } catch (error) {
+            console.error("Groq AI fallback failed:", error);
           }
         }
 
