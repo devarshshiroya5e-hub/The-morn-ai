@@ -11,6 +11,8 @@ test("AI diagnostics are loaded by the app shell before lazy workspaces open", (
   assert.match(app, /import ['"]\.\/lib\/mornaiAiDiagnostics['"]/);
   assert.match(diagnostics, /window\.__MORNAI_AI_DIAGNOSTICS__ = getMornAIAiDiagnostics/);
   assert.match(diagnostics, /window\.__MORNAI_AI_SMOKE_TEST__ = runMornAIAiSmokeTest/);
+  assert.match(diagnostics, /"\/api\/health"/);
+  assert.match(diagnostics, /backendHealth/);
 });
 
 test("AI diagnostics authenticate internally and never return Firebase credentials", () => {
