@@ -9,6 +9,91 @@ import { isRetryableFirestoreTransactionStatus,
   getDailyAiTokenLimit,
   getDailyAiRequestLimit,
 } from "../server/aiUsageQuota";
+import {
+  buildCoFounderTransportBody,
+  buildDailyBriefingTransportBody,
+  buildRolePostTransportBody,
+  buildRoadmapTransportBody,
+} from "../src/lib/aiPromptContext";
+
+test("large Co-Founder context is compacted before the HTTP body is sent", () => {
+  const huge = "x".repeat(5_000);
+  const body = buildCoFounderTransportBody({
+    message: "What should I prioritize?",
+    userProfile: {
+      id: "firebase-user-id",
+      role: "founder",
+      name: "Founder",
+      email: "private@example.test",
+      avatarUrl: "data:image/png;base64," + huge,
+      skills: Array.from({ length: 50 }, () => huge),
+      onboarding: { goal: huge, motivation: huge, privateNotes: huge },
+    },
+    startup: {
+      founderId: "firebase-user-id",
+      name: "Northstar",
+      pitch: huge,
+      logoBase64: huge,
+      privateMetadata: huge,
+      members: Array.from({ length: 40 }, () => ({
+        name: huge, role: huge, status: "active", skills: Array.from({ length: 40 }, () => huge),
+        privateProfile: huge,
+      })),
+      openRoles: Array.from({ length: 40 }, () => ({
+        title: huge, type: huge, description: huge, responsibilities: Array.from({ length: 30 }, () => huge),
+        skills: Array.from({ length: 30 }, () => huge), privateNotes: huge,
+      })),
+      roadmap: Array.from({ length: 40 }, () => ({ title: huge, description: huge, phase: huge })),
+      tasks: Array.from({ length: 40 }, () => ({ title: huge, description: huge, actionItems: [huge] })),
+      historyLogs: Array.from({ length: 40 }, () => ({ title: huge, description: huge })),
+    },
+    chatHistory: Array.from({ length: 40 }, () => ({ sender: "ai", text: huge, attachment: huge })),
+  });
+
+  const serialized = JSON.stringify(body);
+  assert.ok(Buffer.byteLength(serialized, "utf8") < 64 * 1024);
+  assert.equal(body.userProfile.id, "firebase-user-id");
+  assert.equal(body.startup.founderId, "firebase-user-id");
+  assert.equal(body.message, "What should I prioritize?");
+  assert.equal("email" in body.userProfile, false);
+  assert.equal("avatarUrl" in body.userProfile, false);
+  assert.equal("logoBase64" in body.startup, false);
+  assert.equal("privateMetadata" in body.startup, false);
+});
+
+test("daily briefing transport excludes large profile images and unrelated Firestore data", () => {
+  const huge = "x".repeat(5_000);
+  const body = buildDailyBriefingTransportBody({
+    currentUser: { name: "Founder", role: "founder", bio: huge, avatarUrl: huge, email: "private@example.test" },
+    startups: Array.from({ length: 20 }, () => ({
+      name: "Northstar", pitch: huge, logoBase64: huge,
+      members: Array.from({ length: 20 }, () => ({ name: "Member", role: "Builder", status: "active" })),
+    })),
+    appointments: Array.from({ length: 40 }, () => ({ startupName: "Northstar", status: "pending", messageThread: huge })),
+    connections: Array.from({ length: 100 }, () => ({ fromName: "Founder", toName: "Builder", privateDocument: huge })),
+  });
+  assert.ok(Buffer.byteLength(JSON.stringify(body), "utf8") < 64 * 1024);
+  assert.equal("avatarUrl" in body.currentUser, false);
+  assert.equal("email" in body.currentUser, false);
+  assert.equal("logoBase64" in body.startups[0], false);
+});
+
+test("role and roadmap transport only includes prompt-relevant fields", () => {
+  const huge = "x".repeat(8_000);
+  const roleBody = buildRolePostTransportBody({
+    targetRoleTitle: "Video Editor",
+    startup: { name: "Northstar", pitch: huge, privateHistory: huge, logoBase64: huge },
+    roleRequirements: { title: "Video Editor", skills: ["Editing"], scope: huge, privateFile: huge },
+    partnership: { mode: "monthly", details: huge, paymentProof: huge, amount: 100 },
+  });
+  const roadmapBody = buildRoadmapTransportBody({
+    startup: { name: "Northstar", pitch: huge, logoBase64: huge, historyLogs: [{ title: "Milestone", description: huge, private: huge }] },
+  });
+  assert.ok(Buffer.byteLength(JSON.stringify(roleBody), "utf8") < 12 * 1024);
+  assert.ok(Buffer.byteLength(JSON.stringify(roadmapBody), "utf8") < 12 * 1024);
+  assert.equal("privateHistory" in roleBody.startup, false);
+  assert.equal("logoBase64" in roadmapBody.startup, false);
+});
 
 test("Firestore quota writes use a resource name, not an HTTP URL", () => {
   assert.equal(
