@@ -48,7 +48,7 @@ export async function runMornAIAiSmokeTest(): Promise<MornAIAiSmokeTest> {
     };
     for (const base of getApiBases()) {
       try {
-        const { response, raw } = await requestJson(base + "/api/ai/smoke-test", {}, 20_000);
+        const { response, raw } = await requestJson(base + "/api/ai/smoke-test", {}, 55_000);
         const payload = raw ? JSON.parse(raw) : null;
         if (response.ok && payload?.status === "ok") {
           return {
@@ -93,7 +93,7 @@ export type MornAIAiDiagnostics = {
 };
 
 /**
- * Run an authenticated, read-only diagnostic probe from the user's current
+ * Run an authenticated, non-billing diagnostic probe from the user's current
  * session. The server verifies Firestore quota storage with a no-usage write
  * and checks the configured provider keys without returning secrets.
  */
