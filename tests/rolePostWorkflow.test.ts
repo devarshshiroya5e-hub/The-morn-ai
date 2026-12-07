@@ -15,10 +15,12 @@ const deployWorkflow = fs.readFileSync(path.join(root, ".github", "workflows", "
 const supabasePolicies = fs.readFileSync(path.join(root, "supabase", "storage-policies.sql"), "utf8");
 
 test("role post generation has a short provider deadline and server fallback", () => {
-  assert.match(server, /requestTimeoutMs:\s*7_000/);
+  assert.match(server, /requestTimeoutMs:\s*9_000/);
   assert.match(server, /maxKeyAttempts:\s*1/);
+  assert.match(server, /skipGeminiFallback:\s*false/);
+  assert.match(server, /skipOpenRouterFallback:\s*false/);
   assert.match(server, /if \(!generated\) return res\.json\(buildFallback\(\)\)/);
-  assert.match(aiClient, /endpoint === "generate-role-post"[\s\S]{0,80}\? 14_000/);
+  assert.match(aiClient, /endpoint === "generate-role-post"[\s\S]{0,80}\? 40_000/);
   assert.match(aiClient, /case 'generate-role-post':[\s\S]{0,1800}rolePost:/);
 });
 
