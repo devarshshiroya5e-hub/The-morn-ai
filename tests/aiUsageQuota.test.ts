@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { isRetryableFirestoreTransactionStatus,
+  isNonBillableProviderHttpStatus,
   getSafeUsageCharge,
   getFirestoreQuotaDocumentName,
   estimateAiRequestReservation,
@@ -118,28 +119,44 @@ test("Firestore quota document names safely encode a UID path segment", () => {
 test("a successful fallback charges reported usage instead of multiplying the reservation", () => {
   assert.equal(getSafeUsageCharge({
     providerAttempts: 3,
-    providerFailures: true,
-    failedProviderAttempts: 2,
+    billableFailedProviderAttempts: 2,
+    nonBillableFailedProviderAttempts: 0,
     hasProviderUsage: true,
     actualTokens: 842,
   }, 5_000), 10_842);
 });
 
-test("an entirely failed provider chain keeps conservative reservations", () => {
+test("billable-uncertain failures keep reservations while explicit provider rejections release them", () => {
   assert.equal(getSafeUsageCharge({
     providerAttempts: 3,
-    providerFailures: true,
-    failedProviderAttempts: 3,
+    billableFailedProviderAttempts: 2,
+    nonBillableFailedProviderAttempts: 1,
     hasProviderUsage: false,
     actualTokens: 0,
-  }, 5_000), 15_000);
+  }, 5_000), 10_000);
   assert.equal(getSafeUsageCharge({
-    providerAttempts: 0,
-    providerFailures: false,
-    failedProviderAttempts: 0,
+    providerAttempts: 2,
+    billableFailedProviderAttempts: 0,
+    nonBillableFailedProviderAttempts: 2,
     hasProviderUsage: false,
     actualTokens: 0,
   }, 5_000), 0);
+  assert.equal(getSafeUsageCharge({
+    providerAttempts: 0,
+    billableFailedProviderAttempts: 0,
+    nonBillableFailedProviderAttempts: 0,
+    hasProviderUsage: false,
+    actualTokens: 0,
+  }, 5_000), 0);
+});
+
+test("provider HTTP rejections are classified without forgiving ambiguous timeouts", () => {
+  for (const status of [400, 401, 402, 403, 404, 413, 422, 429]) {
+    assert.equal(isNonBillableProviderHttpStatus(status), true, "status " + status);
+  }
+  for (const status of [408, 500, 502, 503]) {
+    assert.equal(isNonBillableProviderHttpStatus(status), false, "status " + status);
+  }
 });
 
 test("Firestore quota transactions retry concurrent first-write conflicts", () => {

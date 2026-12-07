@@ -8,6 +8,7 @@ import {
   verifyAiQuotaStorage,
   markAiProviderAttempt,
   markAiProviderFailure,
+  isNonBillableProviderHttpStatus,
   recordAiProviderUsage,
 } from "./server/aiUsageQuota";
 import path from "path";
@@ -425,6 +426,7 @@ async function openRouterGenerateContent(options: AiGenerateOptions) {
     if (!keys.length) continue;
 
     for (const key of keys) {
+      let attemptStarted = false;
       try {
         const body: Record<string, unknown> = {
           model,
@@ -466,6 +468,7 @@ async function openRouterGenerateContent(options: AiGenerateOptions) {
           // Keep the same deadline active while reading the body. OpenRouter may send
           // headers before the model finishes writing the actual HTML response.
           markAiProviderAttempt();
+          attemptStarted = true;
           response = await fetch(
             "https://openrouter.ai/api/v1/chat/completions",
             { method: "POST", headers, body: JSON.stringify(body), signal: controller.signal },
@@ -479,7 +482,7 @@ async function openRouterGenerateContent(options: AiGenerateOptions) {
         }
 
         if (!response.ok) {
-          markAiProviderFailure();
+          markAiProviderFailure(!isNonBillableProviderHttpStatus(response.status));
           const providerMessage =
             payload?.error?.message ||
             "OpenRouter request failed (" + response.status + ")";
@@ -511,7 +514,9 @@ async function openRouterGenerateContent(options: AiGenerateOptions) {
         );
         return { text: String(text) };
       } catch (error) {
-        markAiProviderFailure();
+        // A cap/context error before dispatch did not reach the provider and
+        // must not consume a billable-failure reservation.
+        if (attemptStarted) markAiProviderFailure();
         const timedOut = error instanceof Error && error.name === "AbortError";
         const message = error instanceof Error ? error.message : String(error);
         lastAiProviderFailure = {
@@ -542,6 +547,7 @@ async function groqGenerateContent(options: AiGenerateOptions) {
   const timeoutMs = options.config?.requestTimeoutMs ?? 12_000;
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
+  let failureRecorded = false;
   try {
     const groqMessages = normalizeMessages(options.contents).map((message: any) => ({
       role: message.role === "assistant" ? ("assistant" as const) : ("user" as const),
@@ -554,6 +560,7 @@ async function groqGenerateContent(options: AiGenerateOptions) {
     });
 
     markAiProviderAttempt();
+    failureRecorded = false;
     const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
       headers: {
@@ -566,6 +573,8 @@ async function groqGenerateContent(options: AiGenerateOptions) {
     const payload: any = await response.json().catch(() => ({}));
 
     if (!response.ok) {
+      markAiProviderFailure(!isNonBillableProviderHttpStatus(response.status));
+      failureRecorded = true;
       const message = String(payload?.error?.message || "Groq request failed (" + response.status + ")");
       lastAiProviderFailure = {
         at: new Date().toISOString(),
@@ -589,7 +598,7 @@ async function groqGenerateContent(options: AiGenerateOptions) {
     );
     return { text };
   } catch (error) {
-    markAiProviderFailure();
+    if (!failureRecorded) markAiProviderFailure();
     const message = error instanceof Error ? error.message : String(error);
     lastAiProviderFailure = {
       at: new Date().toISOString(),
