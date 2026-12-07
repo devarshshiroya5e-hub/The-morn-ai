@@ -94,3 +94,36 @@ test("client source does not contain server-only provider credentials", () => {
   }
   assert.match(buildScript, /verifyClientBundleHasNoServerSecrets/);
 });
+
+
+test("AI request abuse controls run before JSON parsing and HTTPS responses enable HSTS", () => {
+  const ipLimitIndex = server.indexOf('app.use("/api/ai", createRateLimiter(40, 60_000));');
+  const bodyParserIndex = server.indexOf('app.use(express.json({ limit: "64kb" }));');
+  assert.ok(ipLimitIndex >= 0 && bodyParserIndex > ipLimitIndex,
+    "the unauthenticated AI IP limit must run before parsing request JSON");
+  assert.match(server, /if \(req\.secure\) res\.setHeader\("Strict-Transport-Security", "max-age=31536000"\)/);
+
+  const firebaseConfig = JSON.parse(fs.readFileSync(path.join(root, "firebase.json"), "utf8"));
+  const hostingHeaders = firebaseConfig.hosting[0].headers.find((entry: { source: string }) => entry.source === "**")?.headers ?? [];
+  assert.ok(hostingHeaders.some((header: { key: string; value: string }) =>
+    header.key === "Strict-Transport-Security" && header.value === "max-age=31536000"));
+});
+
+test("Firestore remains deny-by-default and AI quotas cannot be read or changed by clients", () => {
+  assert.match(firestoreRules, /match \/aiUsage\/\{userId\}\s*\{\s*allow read, write: if false;/);
+  assert.match(firestoreRules, /match \/\{document=\*\*\}\s*\{\s*allow read, write: if false;/);
+  assert.match(firestoreRules, /match \/users\/\{userId\}\s*\{\s*allow read, create, update, delete: if isUser\(userId\);/);
+});
+
+test("frontend artifact secret scanning includes source maps and common server credential families", () => {
+  assert.match(buildScript, /json\|map/);
+  for (const marker of [
+    "OPENAI_API_KEY",
+    "ANTHROPIC_API_KEY",
+    "SUPABASE_SERVICE_ROLE_KEY",
+    "STRIPE_SECRET_KEY",
+    "GOOGLE_APPLICATION_CREDENTIALS",
+  ]) {
+    assert.ok(buildScript.includes(marker), "expected build scanner marker " + marker);
+  }
+});
