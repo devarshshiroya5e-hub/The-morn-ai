@@ -97,6 +97,23 @@ export async function getMornAIAiDiagnostics(): Promise<MornAIAiDiagnostics> {
 
     for (const base of getBases()) {
       try {
+        // Read the non-secret deployment fingerprint as well as AI readiness,
+        // so a stale Render deploy is distinguishable from an environment problem.
+        let backendHealth: Record<string, unknown> | null = null;
+        try {
+          const health = await callDiagnosticEndpoint(base, "/api/health", "GET", 6_000, idToken);
+          if (health.response.ok && health.payload && typeof health.payload === "object") {
+            backendHealth = {
+              status: health.payload.status,
+              timestamp: health.payload.timestamp,
+              deployment: health.payload.deployment ?? null,
+              requestBodyLimit: health.payload.requestBodyLimit,
+            };
+          }
+        } catch {
+          // Continue with authenticated AI diagnostics even if the optional health probe fails.
+        }
+
         const { response, payload } = await callDiagnosticEndpoint(
           base, "/api/ai/status", "GET", 18_000, idToken,
         );
@@ -117,7 +134,10 @@ export async function getMornAIAiDiagnostics(): Promise<MornAIAiDiagnostics> {
           status: payload.status === "ready" ? "ready" : "degraded",
           base,
           httpStatus: response.status,
-          diagnostics: payload as Record<string, unknown>,
+          diagnostics: {
+            ...(payload as Record<string, unknown>),
+            backendHealth,
+          },
         };
       } catch (error) {
         last = {
