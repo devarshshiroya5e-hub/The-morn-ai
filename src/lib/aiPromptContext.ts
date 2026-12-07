@@ -60,7 +60,7 @@ export function buildCoFounderRequestContext(bodyInput: unknown) {
         const item = asRecord(entry);
         return {
           sender: item.sender === "ai" ? "ai" as const : "user" as const,
-          text: String(item.text || "").slice(-450),
+          text: String(item.text || "").slice(-350),
         };
       })
     : [];
@@ -139,14 +139,11 @@ function compactTransportMember(value: unknown) {
   const member = asRecord(value);
   const profile = asRecord(member.profileDetails);
   return {
-    ...pickFields(member, ["name", "role", "status", "joinedDate", "equityOrStipend"], 180),
-    skills: pickStringList(member.skills, 16, 120),
+    ...pickFields(member, ["name", "role", "status", "joinedDate", "equityOrStipend"], 130),
+    skills: pickStringList(member.skills, 8, 60),
     profileDetails: pickFields(profile, [
-      "story", "goal", "startupName", "startupStage", "industry", "availability",
-      "workStyle", "experienceLevel", "profileTitle", "contribution", "motivation",
-      "problem", "targetCustomer", "traction", "previousWins", "desiredRole",
-      "focusAreas", "achievements", "idealStartup", "region", "countryCode",
-    ], 110),
+      "availability", "experienceLevel", "profileTitle", "contribution", "achievements",
+    ], 100),
   };
 }
 
@@ -208,30 +205,28 @@ export function buildCoFounderTransportBody(bodyInput: unknown) {
 
   return {
     startup: {
-      ...pickFields(startup, startupFields, 350),
-      techStack: pickStringList(startup.techStack, 18, 80),
+      ...pickFields(startup, startupFields, 300),
+      techStack: pickStringList(startup.techStack, 12, 70),
       members: Array.isArray(startup.members)
         ? startup.members.slice(0, 4).map(compactTransportMember) : [],
       openRoles: Array.isArray(startup.openRoles)
-        ? startup.openRoles.slice(0, 4).map(compactTransportRole) : [],
+        ? startup.openRoles.slice(0, 3).map(compactTransportRole) : [],
       roadmap: Array.isArray(startup.roadmap)
-        ? startup.roadmap.slice(0, 4).map(compactTransportMilestone) : [],
+        ? startup.roadmap.slice(0, 3).map(compactTransportMilestone) : [],
       tasks: Array.isArray(startup.tasks)
-        ? startup.tasks.slice(0, 4).map(compactTransportTask) : [],
+        ? startup.tasks.slice(0, 3).map(compactTransportTask) : [],
       historyLogs: Array.isArray(startup.historyLogs)
-        ? startup.historyLogs.slice(-3).map((item) =>
-            pickFields(asRecord(item), ["date", "type", "title", "description", "impact"], 180),
+        ? startup.historyLogs.slice(-2).map((item) =>
+            pickFields(asRecord(item), ["date", "type", "title", "description", "impact"], 150),
           ) : [],
     },
     userProfile: {
-      ...pickFields(user, userFields, 500),
-      skills: pickStringList(user.skills, 16, 80),
+      ...pickFields(user, userFields, 400),
+      skills: pickStringList(user.skills, 12, 70),
       onboarding: pickFields(asRecord(user.onboarding), [
-        "story", "goal", "startupName", "startupStage", "industry", "availability",
-        "workStyle", "experienceLevel", "profileTitle", "contribution", "motivation",
-        "problem", "targetCustomer", "traction", "previousWins", "desiredRole",
-        "focusAreas", "achievements", "idealStartup", "region", "countryCode",
-      ], 350),
+        "goal", "startupStage", "industry", "availability", "workStyle",
+        "experienceLevel", "motivation", "desiredRole", "focusAreas",
+      ], 150),
     },
     message: String(body.message || body.userPrompt || "").trim().slice(0, 2_500),
     chatHistory: Array.isArray(body.chatHistory)
@@ -254,10 +249,18 @@ export function buildRolePostTransportBody(bodyInput: unknown) {
   const partnership = asRecord(body.partnership);
   return {
     targetRoleTitle: String(body.targetRoleTitle || requirements.title || "").trim().slice(0, 120),
-    startup: pickFields(startup, [
-      "name", "industry", "stage", "tagline", "pitch", "problem", "solution",
-      "targetCustomer", "businessModel",
-    ], 1_200),
+    startup: {
+      ...pickFields(startup, [
+        "name", "industry", "stage", "tagline", "pitch", "problem", "solution",
+        "targetCustomer", "businessModel",
+      ], 1_200),
+      techStack: pickStringList(startup.techStack, 16, 80),
+      roadmap: Array.isArray(startup.roadmap)
+        ? startup.roadmap.slice(0, 3).map((item) => {
+            const milestone = asRecord(item);
+            return pickFields(milestone, ["title", "description"], 250);
+          }) : [],
+    },
     roleRequirements: {
       ...pickFields(requirements, [
         "title", "experienceLevel", "weeklyHours", "workMode", "engagementDuration",
