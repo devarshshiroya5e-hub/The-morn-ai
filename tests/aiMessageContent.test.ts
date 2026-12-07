@@ -5,7 +5,8 @@ import { parseAiMessageBlocks } from '../src/components/AiMessageContent';
 test('AI message parser renders Markdown emphasis as safe text nodes', () => {
   const blocks = parseAiMessageBlocks('### Recommendation\nPrioritize **customer validation** and *measure* weekly.');
   assert.equal(blocks.length, 2);
-  assert.equal(blocks[0].type, 'heading');
+  assert.ok(blocks[0].type === 'heading');
+  assert.ok(blocks[1].type === 'paragraph');
   assert.deepEqual(blocks[1], {
     type: 'paragraph',
     children: [
@@ -21,10 +22,10 @@ test('AI message parser renders Markdown emphasis as safe text nodes', () => {
 test('AI message parser handles ordered and unordered lists', () => {
   const blocks = parseAiMessageBlocks('- **Validate** demand\n- Interview 5 users\n\n1. Set a hypothesis\n2. Record evidence');
   assert.equal(blocks.length, 2);
-  assert.equal(blocks[0].type, 'list');
+  assert.ok(blocks[0].type === 'list');
   assert.equal(blocks[0].ordered, false);
   assert.equal(blocks[0].items.length, 2);
-  assert.equal(blocks[1].type, 'list');
+  assert.ok(blocks[1].type === 'list');
   assert.equal(blocks[1].ordered, true);
   assert.equal(blocks[1].items.length, 2);
 });
