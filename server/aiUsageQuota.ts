@@ -30,7 +30,7 @@ const MAX_ACTIVE_REQUESTS_PER_USER = 2;
 const MAX_ACTIVE_REQUESTS_GLOBAL = 12;
 // Allow a primary provider plus a bounded chain of backup models without
 // letting a single request fan out into an unbounded number of paid attempts.
-const MAX_PROVIDER_ATTEMPTS_PER_REQUEST = 5;
+const MAX_PROVIDER_ATTEMPTS_PER_REQUEST = 6;
 const FIRESTORE_SCOPE = "https://www.googleapis.com/auth/datastore";
 const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
 const usageStorage = new AsyncLocalStorage<AiRequestUsage>();
