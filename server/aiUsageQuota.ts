@@ -30,7 +30,7 @@ const MAX_ACTIVE_REQUESTS_PER_USER = 2;
 const MAX_ACTIVE_REQUESTS_GLOBAL = 12;
 // Allow a primary provider plus a bounded chain of backup models without
 // letting a single request fan out into an unbounded number of paid attempts.
-const MAX_PROVIDER_ATTEMPTS_PER_REQUEST = 4;
+const MAX_PROVIDER_ATTEMPTS_PER_REQUEST = 5;
 const FIRESTORE_SCOPE = "https://www.googleapis.com/auth/datastore";
 const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
 const usageStorage = new AsyncLocalStorage<AiRequestUsage>();
@@ -521,15 +521,20 @@ export function recordAiProviderUsage(tokens: number): void {
   context.actualTokens += Math.ceil(tokens);
 }
 
-function getSafeUsageCharge(context: AiRequestUsage, reservedTokens: number): number {
+export function getSafeUsageCharge(context: AiRequestUsage, reservedTokens: number): number {
   if (context.providerAttempts === 0) return 0;
-  if (context.providerFailures || !context.hasProviderUsage) {
-    // The request may have reached more than one provider before failing over.
-    // Charge the reservation per attempt so fallback retries cannot multiply
-    // provider spend without consuming the user's protected allowance.
-    return reservedTokens * Math.max(1, context.providerAttempts);
-  }
-  return Math.max(0, context.actualTokens);
+
+  // A failed primary followed by a successful fallback is still one successful
+  // user request. When the successful provider reports usage, use that actual
+  // count instead of multiplying the entire reservation by every failed model
+  // attempt. That previous behavior could exhaust a user's daily allowance
+  // several times faster than actual successful token usage.
+  if (context.hasProviderUsage) return Math.max(0, context.actualTokens);
+
+  // If no provider reported usage, the request may have timed out after the
+  // provider accepted it. Retain a conservative reservation per attempt so a
+  // timeout/retry sequence cannot evade the user's usage budget.
+  return reservedTokens * Math.max(1, context.providerAttempts);
 }
 
 function releaseActiveRequest(uid: string): void {
