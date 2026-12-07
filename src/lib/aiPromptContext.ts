@@ -146,7 +146,7 @@ function compactTransportMember(value: unknown) {
       "workStyle", "experienceLevel", "profileTitle", "contribution", "motivation",
       "problem", "targetCustomer", "traction", "previousWins", "desiredRole",
       "focusAreas", "achievements", "idealStartup", "region", "countryCode",
-    ], 250),
+    ], 110),
   };
 }
 
@@ -156,13 +156,13 @@ function compactTransportRole(value: unknown) {
     ...pickFields(role, [
       "title", "type", "equityRange", "stipendRange", "commitment", "description",
       "idealCandidate", "status",
-    ], 550),
-    skills: pickStringList(role.skills, 16, 100),
-    responsibilities: pickStringList(role.responsibilities, 8, 220),
+    ], 180),
+    skills: pickStringList(role.skills, 8, 70),
+    responsibilities: pickStringList(role.responsibilities, 4, 100),
     partnership: pickFields(asRecord(role.partnership), [
       "mode", "label", "equityPercent", "currencyCode", "unit", "milestone",
       "period", "details", "expectation",
-    ], 220),
+    ], 100),
   };
 }
 
@@ -171,8 +171,8 @@ function compactTransportMilestone(value: unknown) {
   return {
     ...pickFields(milestone, [
       "phase", "title", "description", "duration", "kpiTarget", "status", "riskFactors",
-    ], 550),
-    talentNeeded: pickStringList(milestone.talentNeeded, 10, 100),
+    ], 220),
+    talentNeeded: pickStringList(milestone.talentNeeded, 8, 70),
   };
 }
 
@@ -181,10 +181,10 @@ function compactTransportTask(value: unknown) {
   return {
     ...pickFields(task, [
       "title", "priority", "status", "deadline", "description", "aiMentoringTip",
-    ], 500),
+    ], 200),
     estimatedHours: typeof task.estimatedHours === "number" && Number.isFinite(task.estimatedHours)
       ? task.estimatedHours : undefined,
-    actionItems: pickStringList(task.actionItems, 8, 220),
+    actionItems: pickStringList(task.actionItems, 6, 100),
   };
 }
 
@@ -208,24 +208,24 @@ export function buildCoFounderTransportBody(bodyInput: unknown) {
 
   return {
     startup: {
-      ...pickFields(startup, startupFields, 1_200),
-      techStack: pickStringList(startup.techStack, 30, 120),
+      ...pickFields(startup, startupFields, 350),
+      techStack: pickStringList(startup.techStack, 18, 80),
       members: Array.isArray(startup.members)
-        ? startup.members.slice(0, 16).map(compactTransportMember) : [],
+        ? startup.members.slice(0, 4).map(compactTransportMember) : [],
       openRoles: Array.isArray(startup.openRoles)
-        ? startup.openRoles.slice(0, 18).map(compactTransportRole) : [],
+        ? startup.openRoles.slice(0, 4).map(compactTransportRole) : [],
       roadmap: Array.isArray(startup.roadmap)
-        ? startup.roadmap.slice(0, 12).map(compactTransportMilestone) : [],
+        ? startup.roadmap.slice(0, 4).map(compactTransportMilestone) : [],
       tasks: Array.isArray(startup.tasks)
-        ? startup.tasks.slice(0, 16).map(compactTransportTask) : [],
+        ? startup.tasks.slice(0, 4).map(compactTransportTask) : [],
       historyLogs: Array.isArray(startup.historyLogs)
-        ? startup.historyLogs.slice(-12).map((item) =>
-            pickFields(asRecord(item), ["date", "type", "title", "description", "impact"], 500),
+        ? startup.historyLogs.slice(-3).map((item) =>
+            pickFields(asRecord(item), ["date", "type", "title", "description", "impact"], 180),
           ) : [],
     },
     userProfile: {
-      ...pickFields(user, userFields, 1_200),
-      skills: pickStringList(user.skills, 30, 120),
+      ...pickFields(user, userFields, 500),
+      skills: pickStringList(user.skills, 16, 80),
       onboarding: pickFields(asRecord(user.onboarding), [
         "story", "goal", "startupName", "startupStage", "industry", "availability",
         "workStyle", "experienceLevel", "profileTitle", "contribution", "motivation",
