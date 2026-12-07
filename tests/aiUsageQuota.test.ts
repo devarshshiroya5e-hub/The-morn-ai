@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { isRetryableFirestoreTransactionStatus,
+  getSafeUsageCharge,
   getFirestoreQuotaDocumentName,
   estimateAiRequestReservation,
   estimateAiTokens,
@@ -18,6 +19,37 @@ test("Firestore quota writes use a resource name, not an HTTP URL", () => {
     getFirestoreQuotaDocumentName("test-user-123").startsWith("https://"),
     false,
   );
+});
+
+test("Firestore quota document names safely encode a UID path segment", () => {
+  assert.equal(
+    getFirestoreQuotaDocumentName("uid with space"),
+    "projects/themorn-ai/databases/(default)/documents/aiUsage/uid%20with%20space",
+  );
+});
+
+test("a successful fallback charges reported usage instead of multiplying the reservation", () => {
+  assert.equal(getSafeUsageCharge({
+    providerAttempts: 3,
+    providerFailures: true,
+    hasProviderUsage: true,
+    actualTokens: 842,
+  }, 5_000), 842);
+});
+
+test("an entirely failed provider chain keeps conservative reservations", () => {
+  assert.equal(getSafeUsageCharge({
+    providerAttempts: 3,
+    providerFailures: true,
+    hasProviderUsage: false,
+    actualTokens: 0,
+  }, 5_000), 15_000);
+  assert.equal(getSafeUsageCharge({
+    providerAttempts: 0,
+    providerFailures: false,
+    hasProviderUsage: false,
+    actualTokens: 0,
+  }, 5_000), 0);
 });
 
 test("Firestore quota transactions retry concurrent first-write conflicts", () => {
