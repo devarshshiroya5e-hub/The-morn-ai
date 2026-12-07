@@ -1,6 +1,12 @@
 import { WEBSITE_GENERATION_CLIENT_TIMEOUT_MS } from "./websiteGenerationPolicy";
 import { auth } from "./firebase";
 import { buildHeuristicMatchAnalysis } from "./matchAnalysis";
+import {
+  buildCoFounderTransportBody,
+  buildDailyBriefingTransportBody,
+  buildRolePostTransportBody,
+  buildRoadmapTransportBody,
+} from "./aiPromptContext";
 import { getMornAIApiBases, isGeneratedWebsitePayload, looksLikeHtmlResponse, requiresLiveMornAIResponse } from "./mornaiAiRouting";
 
 export type MornAIEndpoint =
@@ -240,7 +246,19 @@ export async function postMornAI<T = any>(endpoint: MornAIEndpoint, body: unknow
         : base === RENDER_MORNAI_API ? 50_000 : 20_000;
 
     try {
-      const { response, raw } = await requestJson(url, body, timeoutMs);
+      // Strip non-prompt Firestore metadata and large image/history fields before
+      // Express parses the request. Keep the caller's original body for the local
+      // fallback path so no UI behavior depends on this transport-only snapshot.
+      const transportBody = endpoint === "co-founder-chat"
+        ? buildCoFounderTransportBody(body)
+        : endpoint === "daily-briefing"
+          ? buildDailyBriefingTransportBody(body)
+          : endpoint === "generate-role-post"
+            ? buildRolePostTransportBody(body)
+            : endpoint === "generate-roadmap"
+              ? buildRoadmapTransportBody(body)
+              : body;
+      const { response, raw } = await requestJson(url, transportBody, timeoutMs);
       const contentType = response.headers.get("content-type") || "";
 
       if (!response.ok) {
