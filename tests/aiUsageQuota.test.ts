@@ -52,8 +52,10 @@ test("large Co-Founder context is compacted before the HTTP body is sent", () =>
 
   const serialized = JSON.stringify(body);
   assert.ok(Buffer.byteLength(serialized, "utf8") < 64 * 1024);
-  assert.equal(body.userProfile.id, "firebase-user-id");
-  assert.equal(body.startup.founderId, "firebase-user-id");
+  const compactUser = body.userProfile as Record<string, unknown>;
+  const compactStartup = body.startup as Record<string, unknown>;
+  assert.equal(compactUser.id, "firebase-user-id");
+  assert.equal(compactStartup.founderId, "firebase-user-id");
   assert.equal(body.message, "What should I prioritize?");
   assert.equal("email" in body.userProfile, false);
   assert.equal("avatarUrl" in body.userProfile, false);
