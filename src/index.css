@@ -1043,3 +1043,22 @@ a,
     scroll-behavior: auto !important;
   }
 }
+
+
+/* Accessible typewriter treatment for freshly generated MornAI answers. */
+.mornai-ai-typing-caret{
+  display:inline-block;
+  width:2px;
+  height:1.05em;
+  margin-left:.16em;
+  vertical-align:text-bottom;
+  background:currentColor;
+  animation:mornaiAiCaretBlink .9s steps(1,end) infinite;
+}
+@keyframes mornaiAiCaretBlink{
+  0%,48%{opacity:1;}
+  49%,100%{opacity:0;}
+}
+@media (prefers-reduced-motion: reduce){
+  .mornai-ai-typing-caret{animation:none;opacity:1;}
+}
