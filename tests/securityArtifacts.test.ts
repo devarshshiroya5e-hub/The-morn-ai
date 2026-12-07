@@ -9,6 +9,7 @@ const firestoreRules = fs.readFileSync(path.join(root, "firestore.rules"), "utf8
 const storageRules = fs.readFileSync(path.join(root, "storage.rules"), "utf8");
 const aiClient = fs.readFileSync(path.join(root, "src", "lib", "mornaiAi.ts"), "utf8");
 const aiQuota = fs.readFileSync(path.join(root, "server", "aiUsageQuota.ts"), "utf8");
+const supabaseStorage = fs.readFileSync(path.join(root, "src", "lib", "supabaseStorage.ts"), "utf8");
 const runtimeEntry = fs.readFileSync(path.join(root, "src", "main.tsx"), "utf8");
 const pricingModal = fs.readFileSync(path.join(root, "src", "components", "PricingModal.tsx"), "utf8");
 const buildScript = fs.readFileSync(path.join(root, "scripts", "render-build.cjs"), "utf8");
@@ -126,4 +127,11 @@ test("frontend artifact secret scanning includes source maps and common server c
   ]) {
     assert.ok(buildScript.includes(marker), "expected build scanner marker " + marker);
   }
+});
+
+
+test("client storage diagnostics never print account object paths or public image URLs", () => {
+  assert.match(supabaseStorage, /console\.error\('MornAI public image verification failed:', errorCode\)/);
+  assert.doesNotMatch(supabaseStorage, /console\.error\('MornAI public image verification failed:',\s*\{\s*objectPath,\s*publicUrl/);
+  assert.doesNotMatch(supabaseStorage, /lastFailure \+ ' Public URL: ' \+ publicUrl/);
 });
