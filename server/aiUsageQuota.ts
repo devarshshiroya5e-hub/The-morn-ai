@@ -60,6 +60,7 @@ const OUTPUT_TOKEN_BUDGETS: Record<string, number> = {
   "writing-assist": 1_300,
   "website-blueprint": 4_000,
   "website-generate": 8_500,
+  "smoke-test": 40,
 };
 
 const PROMPT_OVERHEAD_BUDGETS: Record<string, number> = {
@@ -77,6 +78,7 @@ const PROMPT_OVERHEAD_BUDGETS: Record<string, number> = {
   "writing-assist": 1_000,
   "website-blueprint": 2_000,
   "website-generate": 3_200,
+  "smoke-test": 40,
 };
 
 function readPositiveInteger(value: string | undefined, fallback: number, minimum: number, maximum: number): number {
