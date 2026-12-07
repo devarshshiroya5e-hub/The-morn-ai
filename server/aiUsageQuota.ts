@@ -5,8 +5,8 @@ import { buildCoFounderRequestContext, buildDailyBriefingContext } from "../src/
 
 type AiRequestUsage = {
   providerAttempts: number;
-  providerFailures: boolean;
-  failedProviderAttempts: number;
+  billableFailedProviderAttempts: number;
+  nonBillableFailedProviderAttempts: number;
   hasProviderUsage: boolean;
   actualTokens: number;
 };
@@ -303,6 +303,17 @@ export function isRetryableFirestoreTransactionStatus(status: unknown): boolean 
     .includes(String(status || "").toUpperCase());
 }
 
+/**
+ * Explicit provider 4xx rejections (authentication, invalid model/payload,
+ * rate limit, etc.) are not successful inference requests. Do not charge users
+ * a full token reservation for these responses. HTTP 408 remains conservative
+ * because the provider may have accepted work before timing out.
+ */
+export function isNonBillableProviderHttpStatus(status: unknown): boolean {
+  const code = Number(status);
+  return Number.isInteger(code) && code >= 400 && code < 500 && code !== 408;
+}
+
 async function updateFirestoreQuota(
   uid: string,
   dayKey: string,
@@ -496,8 +507,8 @@ export function createAiRequestContext(): RequestHandler {
   return (_req, _res, next) => {
     usageStorage.run({
       providerAttempts: 0,
-      providerFailures: false,
-      failedProviderAttempts: 0,
+      billableFailedProviderAttempts: 0,
+      nonBillableFailedProviderAttempts: 0,
       hasProviderUsage: false,
       actualTokens: 0,
     }, next);
@@ -513,11 +524,11 @@ export function markAiProviderAttempt(): void {
   context.providerAttempts += 1;
 }
 
-export function markAiProviderFailure(): void {
+export function markAiProviderFailure(usageMayHaveBeenBilled = true): void {
   const context = usageStorage.getStore();
   if (!context) return;
-  context.providerFailures = true;
-  context.failedProviderAttempts += 1;
+  if (usageMayHaveBeenBilled) context.billableFailedProviderAttempts += 1;
+  else context.nonBillableFailedProviderAttempts += 1;
 }
 
 export function recordAiProviderUsage(tokens: number): void {
@@ -530,21 +541,25 @@ export function recordAiProviderUsage(tokens: number): void {
 export function getSafeUsageCharge(context: AiRequestUsage, reservedTokens: number): number {
   if (context.providerAttempts === 0) return 0;
 
-  // Charge reported/estimated usage for every successful provider response,
-  // plus a conservative reservation for each failed provider attempt. A failed
-  // attempt may have timed out after the provider accepted and billed it.
+  // Charge actual usage for successful inference, plus conservative reserves
+  // only for failed attempts whose billing outcome is uncertain (for example,
+  // a timeout after dispatch). Explicit 4xx rejections release their reservation.
   const successfulUsage = context.hasProviderUsage
     ? Math.max(0, context.actualTokens)
     : 0;
-  const failedAttemptReserve = Math.max(0, context.failedProviderAttempts) * reservedTokens;
+  const billableFailedAttempts = Math.max(0, context.billableFailedProviderAttempts);
+  const nonBillableFailedAttempts = Math.max(0, context.nonBillableFailedProviderAttempts);
 
-  // A provider attempt that somehow returned neither a failure nor usage is
-  // charged one reservation rather than being treated as free.
+  // If an attempted provider has no recorded outcome, keep one reservation for
+  // it rather than accidentally treating an unclassified attempt as free.
   const unaccountedAttempts = Math.max(
     0,
-    context.providerAttempts - context.failedProviderAttempts - (context.hasProviderUsage ? 1 : 0),
+    context.providerAttempts -
+      billableFailedAttempts -
+      nonBillableFailedAttempts -
+      (context.hasProviderUsage ? 1 : 0),
   );
-  return successfulUsage + failedAttemptReserve + unaccountedAttempts * reservedTokens;
+  return successfulUsage + (billableFailedAttempts + unaccountedAttempts) * reservedTokens;
 }
 
 function releaseActiveRequest(uid: string): void {
