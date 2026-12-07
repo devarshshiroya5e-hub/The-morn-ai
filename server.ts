@@ -5,6 +5,7 @@ import {
   enforceAiTokenQuota,
   estimateAiTokens,
   getAiQuotaDiagnostics,
+  verifyAiQuotaStorage,
   markAiProviderAttempt,
   markAiProviderFailure,
   recordAiProviderUsage,
@@ -291,7 +292,9 @@ const PAID_MODEL_IDS = {
 
 const FREE_MODEL_IDS = {
   ultra: "nvidia/nemotron-3-ultra-550b-a55b:free",
-  super: "nvidia/nemotron-3-super-120b-a12b:free",
+  // The previous free Super endpoint is no longer a dependable fallback.
+  // Use the currently listed Nemotron 3.5 Super VL free endpoint instead.
+  super: "nvidia/nemotron-3.5-super-vl:free",
   gemma: "google/gemma-4-31b-it:free",
 } as const;
 
@@ -302,6 +305,7 @@ const MODEL_IDS =
     ? PAID_MODEL_IDS
     : FREE_MODEL_IDS;
 const FAST_FREE_TEXT_MODEL = "nvidia/nemotron-3.5-lightning:free";
+const OPENROUTER_FREE_ROUTER_MODEL = "openrouter/free";
 const FAST_TEXT_MODEL = process.env.MORNAI_USE_PAID_MODELS === "true" ? MODEL_IDS.gemma : FAST_FREE_TEXT_MODEL;
 type AiContent = string | Array<{ role?: string; parts?: Array<{ text?: string }> }>;
 type AiGenerateOptions = {
@@ -334,6 +338,9 @@ function getGeminiClient(): GoogleGenAI | null {
 }
 function uniqueKeys(values: Array<string | undefined>) { return Array.from(new Set(values.map((value) => String(value || "").trim()).filter(Boolean))); }
 function keysForModel(model: string) {
+  if (model === OPENROUTER_FREE_ROUTER_MODEL) {
+    return uniqueKeys([process.env.OPENROUTER_API_KEY, process.env.OPENROUTER_API_KEY_1]);
+  }
   const isUltra = model === PAID_MODEL_IDS.ultra || model === FREE_MODEL_IDS.ultra;
   const isSuper = model === PAID_MODEL_IDS.super || model === FREE_MODEL_IDS.super;
   const isGemma = model === PAID_MODEL_IDS.gemma || model === FREE_MODEL_IDS.gemma;
@@ -391,7 +398,9 @@ async function openRouterGenerateContent(options: AiGenerateOptions) {
   for (const model of modelsToTry) {
     // Latency-sensitive endpoints can limit attempts to one credential per model.
     // This avoids cycling through every configured key before returning a useful fallback.
-    const keys = keysForModel(model).slice(0, options.config?.maxKeyAttempts ?? Number.POSITIVE_INFINITY);
+    // A broken model-specific key should not prevent the shared key (or a
+    // second configured key) from being tried, but keep key cycling bounded.
+    const keys = keysForModel(model).slice(0, options.config?.maxKeyAttempts ?? 2);
     if (!keys.length) continue;
 
     for (const key of keys) {
@@ -585,15 +594,26 @@ function resolveModel(requested: string) {
 }
 
 function modelFallbacks(model: string, _needsJson = false) {
-  // Preserve the requested tier: when Website Studio selects a :free model, its
-  // backup must also be free even if the server's general AI mode is set to paid.
+  // A :free request must never silently fall back to a paid model.
   const isFree = model.endsWith(":free");
   const ultra = isFree ? FREE_MODEL_IDS.ultra : PAID_MODEL_IDS.ultra;
   const superModel = isFree ? FREE_MODEL_IDS.super : PAID_MODEL_IDS.super;
-  // Keep fast text requests short: one current fast model, then one stronger backup.
-  if (model === FAST_FREE_TEXT_MODEL) return [model, FREE_MODEL_IDS.ultra];
-  if (model === PAID_MODEL_IDS.ultra || model === FREE_MODEL_IDS.ultra) return [model, superModel];
-  if (model === PAID_MODEL_IDS.super || model === FREE_MODEL_IDS.super) return [model, ultra];
+
+  if (isFree) {
+    const backups = model === FAST_FREE_TEXT_MODEL
+      ? [FREE_MODEL_IDS.ultra, FREE_MODEL_IDS.super]
+      : model === FREE_MODEL_IDS.ultra
+        ? [FREE_MODEL_IDS.super]
+        : model === FREE_MODEL_IDS.super
+          ? [FREE_MODEL_IDS.ultra]
+          : [FREE_MODEL_IDS.super, FREE_MODEL_IDS.ultra];
+    // OpenRouter's free auto-router is the final fallback so model retirement
+    // does not permanently take the app offline.
+    return Array.from(new Set([model, ...backups, OPENROUTER_FREE_ROUTER_MODEL]));
+  }
+
+  if (model === PAID_MODEL_IDS.ultra) return [model, superModel];
+  if (model === PAID_MODEL_IDS.super) return [model, ultra];
   return [model, superModel, ultra];
 }
 function getAiClient() {
@@ -704,18 +724,138 @@ app.get("/api/health", (_req, res) => {
   });
 });
 
-app.get("/api/ai/status", (_req, res) => {
-  const providerConfigured = Boolean(
-    String(process.env.GROQ_API_KEY || "").trim() ||
-    hasAnyOpenRouterKey() ||
-    String(process.env.GEMINI_API_KEY || "").trim()
-  );
+type ProviderProbe = {
+  state: "not_configured" | "ready" | "invalid_key" | "rate_limited" | "free_model_limit_reached" | "credit_limit_reached" | "model_unavailable" | "unavailable";
+  httpStatus?: number;
+};
 
-  res.json({
-    status: providerConfigured ? "configured" : "not-configured",
-    mode: MODEL_IDS === FREE_MODEL_IDS ? "free" : "paid",
-  });
-});
+function providerStateFromHttpStatus(status: number): ProviderProbe["state"] {
+  if (status === 401 || status === 403) return "invalid_key";
+  if (status === 429) return "rate_limited";
+  return "unavailable";
+}
+
+async function probeOpenRouter(): Promise<ProviderProbe> {
+  const keys = uniqueKeys([
+    process.env.OPENROUTER_API_KEY,
+    process.env.OPENROUTER_API_KEY_1,
+    process.env.OPENROUTER_API_KEY_NEMOTRON_ULTRA,
+    process.env.OPENROUTER_API_KEY_NEMOTRON_SUPER,
+    process.env.OPENROUTER_API_KEY_GEMMA,
+  ]);
+  if (!keys.length) return { state: "not_configured" };
+
+  let last: ProviderProbe = { state: "invalid_key", httpStatus: 401 };
+  for (const key of keys.slice(0, 3)) {
+    try {
+      const response = await fetch("https://openrouter.ai/api/v1/key", {
+        headers: { Authorization: "Bearer " + key, Accept: "application/json" },
+        signal: AbortSignal.timeout(6_000),
+      });
+      const payload: any = await response.json().catch(() => null);
+      if (response.ok && payload?.data) {
+        const freeRemaining = Number(payload.data?.free_model_daily_requests?.remaining);
+        const creditRemaining = Number(payload.data?.limit_remaining);
+        if (Number.isFinite(freeRemaining) && freeRemaining <= 0) {
+          return { state: "free_model_limit_reached", httpStatus: response.status };
+        }
+        if (Number.isFinite(creditRemaining) && creditRemaining <= 0) {
+          return { state: "credit_limit_reached", httpStatus: response.status };
+        }
+        return { state: "ready", httpStatus: response.status };
+      }
+      last = { state: providerStateFromHttpStatus(response.status), httpStatus: response.status };
+      if (response.status === 429) return last;
+    } catch {
+      last = { state: "unavailable" };
+    }
+  }
+  return last;
+}
+
+async function probeGroq(): Promise<ProviderProbe> {
+  const apiKey = String(process.env.GROQ_API_KEY || "").trim();
+  if (!apiKey) return { state: "not_configured" };
+  try {
+    const response = await fetch("https://api.groq.com/openai/v1/models", {
+      headers: { Authorization: "Bearer " + apiKey, Accept: "application/json" },
+      signal: AbortSignal.timeout(6_000),
+    });
+    const payload: any = await response.json().catch(() => null);
+    if (!response.ok) {
+      return { state: providerStateFromHttpStatus(response.status), httpStatus: response.status };
+    }
+    const available = Array.isArray(payload?.data)
+      && payload.data.some((model: any) => model?.id === GROQ_FAST_TEXT_MODEL);
+    return { state: available ? "ready" : "model_unavailable", httpStatus: response.status };
+  } catch {
+    return { state: "unavailable" };
+  }
+}
+
+async function probeGemini(): Promise<ProviderProbe> {
+  const apiKey = String(process.env.GEMINI_API_KEY || "").trim();
+  if (!apiKey) return { state: "not_configured" };
+  try {
+    const response = await fetch(
+      "https://generativelanguage.googleapis.com/v1beta/models?key=" + encodeURIComponent(apiKey),
+      { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(6_000) },
+    );
+    if (response.ok) return { state: "ready", httpStatus: response.status };
+    return { state: providerStateFromHttpStatus(response.status), httpStatus: response.status };
+  } catch {
+    return { state: "unavailable" };
+  }
+}
+
+app.get(
+  "/api/ai/status",
+  createRateLimiter(3, 60_000, (_req, res) => {
+    const uid = res.locals.authenticatedUser?.uid;
+    return String(uid || "unverified") + ":ai-status";
+  }),
+  async (_req, res) => {
+    const uid = String(res.locals.authenticatedUser?.uid || "");
+    const [openRouter, groq, gemini] = await Promise.all([
+      probeOpenRouter(),
+      probeGroq(),
+      probeGemini(),
+    ]);
+
+    let quotaStorage: { state: "ready" | "not_ready"; code?: string; detail?: string } = {
+      state: "not_ready",
+      code: "QUOTA_STORAGE_CHECK_FAILED",
+    };
+    try {
+      await verifyAiQuotaStorage(uid);
+      quotaStorage = { state: "ready" };
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "Quota storage probe failed.";
+      const statusMatch = detail.match(/HTTP \\d+; ([A-Z_]+)/);
+      const code = statusMatch?.[1]
+        || (detail.includes("Missing server-only Firestore quota service-account")
+          ? "MISSING_SERVICE_ACCOUNT"
+          : "QUOTA_STORAGE_CHECK_FAILED");
+      quotaStorage = {
+        state: "not_ready",
+        code,
+        detail: detail.replace(/[\\r\\n\\t]+/g, " ").slice(0, 220),
+      };
+    }
+
+    const providers = { groq, openRouter, gemini };
+    const providerReady = Object.values(providers).some((provider) => provider.state === "ready");
+    res.json({
+      status: quotaStorage.state === "ready" && providerReady ? "ready" : "degraded",
+      mode: MODEL_IDS === FREE_MODEL_IDS ? "free" : "paid",
+      quotaStorage,
+      providers,
+      providerFallbacks: MODEL_IDS === FREE_MODEL_IDS
+        ? [FAST_FREE_TEXT_MODEL, FREE_MODEL_IDS.ultra, FREE_MODEL_IDS.super, OPENROUTER_FREE_ROUTER_MODEL]
+        : [MODEL_IDS.ultra, MODEL_IDS.super, MODEL_IDS.gemma],
+    });
+  },
+);
 
 let fxCache: { fetchedAt: number; rates: Record<string, number> } | null = null;
 
@@ -1089,10 +1229,12 @@ app.post("/api/ai/generate-role-post", async (req, res) => {
           temperature: 0.2,
           requestTimeoutMs: 7_000,
           fallbackRequestTimeoutMs: 4_000,
-          disableModelFallbacks: true,
+          // Groq remains the fast primary. OpenRouter is a bounded second
+          // provider, with free-only model fallback when paid models are off.
+          disableModelFallbacks: false,
           stopOnTimeout: true,
           skipGeminiFallback: true,
-          skipOpenRouterFallback: true,
+          skipOpenRouterFallback: false,
           maxKeyAttempts: 1,
         },
       });
