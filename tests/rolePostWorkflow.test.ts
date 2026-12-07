@@ -20,7 +20,7 @@ test("role post generation has a short provider deadline and server fallback", (
   assert.match(server, /skipGeminiFallback:\s*false/);
   assert.match(server, /skipOpenRouterFallback:\s*false/);
   assert.match(server, /if \(!generated\) return res\.json\(buildFallback\(\)\)/);
-  assert.match(aiClient, /endpoint === "generate-role-post"[\s\S]{0,80}\? 40_000/);
+  assert.match(aiClient, /endpoint === "generate-role-post"[\s\S]{0,80}\? 65_000/);
   assert.match(aiClient, /case 'generate-role-post':[\s\S]{0,1800}rolePost:/);
 });
 

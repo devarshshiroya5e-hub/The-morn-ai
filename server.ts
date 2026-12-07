@@ -907,6 +907,46 @@ app.get(
   },
 );
 
+// A tiny authenticated real-generation probe. It passes through the same
+// Firebase auth, persistent quota reservation, and provider fallback middleware
+// as normal AI requests. Keep the prompt and output deliberately small.
+app.post("/api/ai/smoke-test", async (_req, res) => {
+  const ai = getAiClient();
+  if (!ai) {
+    return res.status(503).json({
+      status: "failed",
+      code: "AI_PROVIDER_NOT_CONFIGURED",
+      error: "No AI provider is configured on the server.",
+    });
+  }
+
+  try {
+    const response = await ai.models.generateContent({
+      model: FAST_TEXT_MODEL,
+      contents: "Reply with exactly: MornAI AI is operational.",
+      config: {
+        maxTokens: 24,
+        temperature: 0,
+        requestTimeoutMs: 8_000,
+        fallbackRequestTimeoutMs: 5_000,
+        maxKeyAttempts: 1,
+        stopOnTimeout: true,
+        skipGeminiFallback: false,
+      },
+    });
+    const reply = String(response.text || "").trim().slice(0, 100);
+    if (!reply) throw new Error("AI provider returned an empty smoke-test response.");
+    return res.json({ status: "ok", reply });
+  } catch (error) {
+    console.error("MornAI authenticated AI smoke test failed:", error instanceof Error ? error.message : "unknown error");
+    return res.status(503).json({
+      status: "failed",
+      code: "AI_PROVIDER_UNAVAILABLE",
+      error: "No configured AI provider could complete the test request. Check the provider status and server logs.",
+    });
+  }
+});
+
 let fxCache: { fetchedAt: number; rates: Record<string, number> } | null = null;
 
 app.get("/api/fx-rates", async (_req, res) => {

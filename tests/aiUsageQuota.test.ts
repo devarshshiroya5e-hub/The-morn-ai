@@ -150,6 +150,12 @@ test("Firestore quota transactions retry concurrent first-write conflicts", () =
   assert.equal(isRetryableFirestoreTransactionStatus("INVALID_ARGUMENT"), false);
 });
 
+test("authenticated AI smoke tests consume only a small quota reservation", () => {
+  const reservation = estimateAiRequestReservation("/api/ai/smoke-test", {});
+  assert.ok(reservation > 0);
+  assert.ok(reservation <= 150, "smoke-test reservation should remain small; got " + reservation);
+});
+
 test("token estimator returns a conservative positive estimate for text", () => {
   assert.equal(estimateAiTokens(""), 0);
   assert.ok(estimateAiTokens("MornAI launch security check") > 0);

@@ -27,6 +27,162 @@ export type MornAIEndpoint =
 
 const RENDER_MORNAI_API = "https://the-morn-ai.onrender.com";
 
+export type MornAIAiSmokeTest = {
+  status: "ok" | "failed" | "signed_out" | "unreachable";
+  base?: string;
+  httpStatus?: number;
+  reply?: string;
+  message?: string;
+};
+
+export async function runMornAIAiSmokeTest(): Promise<MornAIAiSmokeTest> {
+  try {
+    await auth.authStateReady();
+    if (!auth.currentUser) {
+      return { status: "signed_out", message: "Sign in to run the AI smoke test." };
+    }
+
+    let last: MornAIAiSmokeTest = {
+      status: "unreachable",
+      message: "The MornAI API could not be reached.",
+    };
+    for (const base of getApiBases()) {
+      try {
+        const { response, raw } = await requestJson(base + "/api/ai/smoke-test", {}, 20_000);
+        const payload = raw ? JSON.parse(raw) : null;
+        if (response.ok && payload?.status === "ok") {
+          return {
+            status: "ok",
+            base,
+            httpStatus: response.status,
+            reply: typeof payload.reply === "string" ? payload.reply.slice(0, 100) : "MornAI AI is operational.",
+          };
+        }
+        last = {
+          status: "failed",
+          base,
+          httpStatus: response.status,
+          message: typeof payload?.error === "string"
+            ? payload.error.slice(0, 240)
+            : "The AI smoke test failed.",
+        };
+        if (response.status === 401 || response.status === 403) return last;
+      } catch (error) {
+        last = {
+          status: "unreachable",
+          base,
+          message: error instanceof Error && error.name === "AbortError"
+            ? "The AI smoke test timed out."
+            : "The MornAI API could not be reached or returned invalid JSON.",
+        };
+      }
+    }
+    return last;
+  } catch {
+    return { status: "signed_out", message: "MornAI could not read the current sign-in session." };
+  }
+}
+
+export type MornAIAiDiagnostics = {
+  status: "ready" | "degraded" | "signed_out" | "auth_error" | "unreachable" | "invalid_response";
+  base?: string;
+  httpStatus?: number;
+  retryAfter?: string | null;
+  diagnostics?: Record<string, unknown>;
+  message?: string;
+};
+
+/**
+ * Run an authenticated, read-only diagnostic probe from the user's current
+ * session. The server verifies Firestore quota storage with a no-usage write
+ * and checks the configured provider keys without returning secrets.
+ */
+export async function getMornAIAiDiagnostics(): Promise<MornAIAiDiagnostics> {
+  try {
+    await auth.authStateReady();
+    const user = auth.currentUser;
+    if (!user) {
+      return { status: "signed_out", message: "Sign in to check your AI configuration." };
+    }
+
+    const idToken = await user.getIdToken();
+    let last: MornAIAiDiagnostics = {
+      status: "unreachable",
+      message: "The MornAI API could not be reached.",
+    };
+
+    for (const base of getApiBases()) {
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 18_000);
+      try {
+        const response = await fetch(base + "/api/ai/status", {
+          method: "GET",
+          headers: {
+            Accept: "application/json",
+            Authorization: "Bearer " + idToken,
+          },
+          mode: "cors",
+          credentials: "omit",
+          cache: "no-store",
+          signal: controller.signal,
+        });
+        const raw = await response.text();
+        const parsed = raw ? JSON.parse(raw) : null;
+        if (!response.ok || !parsed || typeof parsed !== "object") {
+          last = {
+            status: response.status === 401 || response.status === 403 ? "auth_error" : "invalid_response",
+            base,
+            httpStatus: response.status,
+            retryAfter: response.headers.get("Retry-After"),
+            message: response.status === 401 || response.status === 403
+              ? "Your sign-in session could not be verified. Refresh MornAI and sign in again."
+              : "The MornAI API returned an unsuccessful diagnostic response.",
+          };
+          if (response.status === 401 || response.status === 403) return last;
+          continue;
+        }
+
+        return {
+          status: parsed.status === "ready" ? "ready" : "degraded",
+          base,
+          httpStatus: response.status,
+          diagnostics: parsed as Record<string, unknown>,
+        };
+      } catch (error) {
+        last = {
+          status: "unreachable",
+          base,
+          message: error instanceof Error && error.name === "AbortError"
+            ? "The MornAI AI diagnostic timed out."
+            : "The MornAI API could not be reached or returned invalid JSON.",
+        };
+      } finally {
+        window.clearTimeout(timeout);
+      }
+    }
+    return last;
+  } catch {
+    return {
+      status: "auth_error",
+      message: "MornAI could not read the current sign-in session. Refresh the page and sign in again.",
+    };
+  }
+}
+
+declare global {
+  interface Window {
+    __MORNAI_AI_DIAGNOSTICS__?: () => Promise<MornAIAiDiagnostics>;
+    __MORNAI_AI_SMOKE_TEST__?: () => Promise<MornAIAiSmokeTest>;
+  }
+}
+
+// A safe support hook for the signed-in owner of this browser session. It
+// returns provider states only, never Firebase tokens, API keys, or credentials.
+if (typeof window !== "undefined") {
+  window.__MORNAI_AI_DIAGNOSTICS__ = getMornAIAiDiagnostics;
+  window.__MORNAI_AI_SMOKE_TEST__ = runMornAIAiSmokeTest;
+}
+
 const configuredApiBase = String(
   import.meta.env.VITE_MORNAI_API_URL ||
   import.meta.env.VITE_API_BASE_URL ||
@@ -242,8 +398,8 @@ export async function postMornAI<T = any>(endpoint: MornAIEndpoint, body: unknow
     const timeoutMs = endpoint === "website-generate"
       ? WEBSITE_GENERATION_CLIENT_TIMEOUT_MS
       : endpoint === "generate-role-post"
-        ? 40_000
-        : base === RENDER_MORNAI_API ? 50_000 : 20_000;
+        ? 65_000
+        : base === RENDER_MORNAI_API ? 80_000 : 20_000;
 
     try {
       // Strip non-prompt Firestore metadata and large image/history fields before
