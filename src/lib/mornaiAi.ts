@@ -27,6 +27,62 @@ export type MornAIEndpoint =
 
 const RENDER_MORNAI_API = "https://the-morn-ai.onrender.com";
 
+export type MornAIAiSmokeTest = {
+  status: "ok" | "failed" | "signed_out" | "unreachable";
+  base?: string;
+  httpStatus?: number;
+  reply?: string;
+  message?: string;
+};
+
+export async function runMornAIAiSmokeTest(): Promise<MornAIAiSmokeTest> {
+  try {
+    await auth.authStateReady();
+    if (!auth.currentUser) {
+      return { status: "signed_out", message: "Sign in to run the AI smoke test." };
+    }
+
+    let last: MornAIAiSmokeTest = {
+      status: "unreachable",
+      message: "The MornAI API could not be reached.",
+    };
+    for (const base of getApiBases()) {
+      try {
+        const { response, raw } = await requestJson(base + "/api/ai/smoke-test", {}, 20_000);
+        const payload = raw ? JSON.parse(raw) : null;
+        if (response.ok && payload?.status === "ok") {
+          return {
+            status: "ok",
+            base,
+            httpStatus: response.status,
+            reply: typeof payload.reply === "string" ? payload.reply.slice(0, 100) : "MornAI AI is operational.",
+          };
+        }
+        last = {
+          status: "failed",
+          base,
+          httpStatus: response.status,
+          message: typeof payload?.error === "string"
+            ? payload.error.slice(0, 240)
+            : "The AI smoke test failed.",
+        };
+        if (response.status === 401 || response.status === 403) return last;
+      } catch (error) {
+        last = {
+          status: "unreachable",
+          base,
+          message: error instanceof Error && error.name === "AbortError"
+            ? "The AI smoke test timed out."
+            : "The MornAI API could not be reached or returned invalid JSON.",
+        };
+      }
+    }
+    return last;
+  } catch {
+    return { status: "signed_out", message: "MornAI could not read the current sign-in session." };
+  }
+}
+
 export type MornAIAiDiagnostics = {
   status: "ready" | "degraded" | "signed_out" | "auth_error" | "unreachable" | "invalid_response";
   base?: string;
@@ -116,6 +172,7 @@ export async function getMornAIAiDiagnostics(): Promise<MornAIAiDiagnostics> {
 declare global {
   interface Window {
     __MORNAI_AI_DIAGNOSTICS__?: () => Promise<MornAIAiDiagnostics>;
+    __MORNAI_AI_SMOKE_TEST__?: () => Promise<MornAIAiSmokeTest>;
   }
 }
 
@@ -123,6 +180,7 @@ declare global {
 // returns provider states only, never Firebase tokens, API keys, or credentials.
 if (typeof window !== "undefined") {
   window.__MORNAI_AI_DIAGNOSTICS__ = getMornAIAiDiagnostics;
+  window.__MORNAI_AI_SMOKE_TEST__ = runMornAIAiSmokeTest;
 }
 
 const configuredApiBase = String(
