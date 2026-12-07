@@ -236,8 +236,8 @@ export async function postMornAI<T = any>(endpoint: MornAIEndpoint, body: unknow
     const timeoutMs = endpoint === "website-generate"
       ? WEBSITE_GENERATION_CLIENT_TIMEOUT_MS
       : endpoint === "generate-role-post"
-        ? 14_000
-        : base === RENDER_MORNAI_API ? 35_000 : 20_000;
+        ? 40_000
+        : base === RENDER_MORNAI_API ? 50_000 : 20_000;
 
     try {
       const { response, raw } = await requestJson(url, body, timeoutMs);
