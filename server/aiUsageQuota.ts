@@ -6,6 +6,7 @@ import { buildCoFounderRequestContext, buildDailyBriefingContext } from "../src/
 type AiRequestUsage = {
   providerAttempts: number;
   providerFailures: boolean;
+  failedProviderAttempts: number;
   hasProviderUsage: boolean;
   actualTokens: number;
 };
@@ -28,7 +29,9 @@ const DEFAULT_DAILY_TOKEN_LIMIT = 30_000;
 const DEFAULT_DAILY_REQUEST_LIMIT = 80;
 const MAX_ACTIVE_REQUESTS_PER_USER = 2;
 const MAX_ACTIVE_REQUESTS_GLOBAL = 12;
-const MAX_PROVIDER_ATTEMPTS_PER_REQUEST = 2;
+// Allow a primary provider plus a bounded chain of backup models without
+// letting a single request fan out into an unbounded number of paid attempts.
+const MAX_PROVIDER_ATTEMPTS_PER_REQUEST = 10;
 const FIRESTORE_SCOPE = "https://www.googleapis.com/auth/datastore";
 const GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
 const usageStorage = new AsyncLocalStorage<AiRequestUsage>();
@@ -228,9 +231,17 @@ async function getFirestoreAccessToken(): Promise<string> {
       }),
       signal: AbortSignal.timeout(8_000),
     });
-    const payload = await response.json().catch(() => ({})) as { access_token?: string; expires_in?: number };
+    const payload = await response.json().catch(() => ({})) as {
+      access_token?: string;
+      expires_in?: number;
+      error?: string;
+    };
     if (!response.ok || typeof payload.access_token !== "string") {
-      throw new Error("Google could not issue the Firestore quota access token.");
+      const errorCode = String(payload.error || "TOKEN_EXCHANGE_FAILED")
+        .toUpperCase().replace(/[^A-Z0-9_]/g, "").slice(0, 48);
+      throw new Error(
+        "Google OAuth token exchange failed (HTTP " + response.status + "; " + errorCode + ").",
+      );
     }
 
     const expiresIn = Number(payload.expires_in) || 3_600;
@@ -256,7 +267,7 @@ function firestoreDocumentsUrl(): string {
  * CommitRequest Write.update.name must use this projects/... resource name.
  */
 export function getFirestoreQuotaDocumentName(uid: string): string {
-  return "projects/" + PROJECT_ID + "/databases/(default)/documents/aiUsage/" + uid;
+  return "projects/" + PROJECT_ID + "/databases/(default)/documents/aiUsage/" + encodeURIComponent(uid);
 }
 
 async function rollbackFirestoreTransaction(accessToken: string, transaction: string): Promise<void> {
@@ -309,9 +320,19 @@ async function updateFirestoreQuota(
       body: JSON.stringify({ options: { readWrite: {} } }),
       signal: AbortSignal.timeout(8_000),
     });
-    const beginPayload = await beginResponse.json().catch(() => ({})) as { transaction?: string };
+    const beginPayload = await beginResponse.json().catch(() => ({})) as {
+      transaction?: string;
+      error?: { status?: string; message?: string };
+    };
     if (!beginResponse.ok || typeof beginPayload.transaction !== "string") {
-      throw new Error("Firestore could not begin an AI quota transaction.");
+      const status = String(beginPayload.error?.status || "UNKNOWN").toUpperCase();
+      const message = String(beginPayload.error?.message || "Firestore transaction start failed")
+        .replace(/[\r\n\t]+/g, " ").slice(0, 180);
+      if (status === "ABORTED" && attempt < 3) continue;
+      throw new Error(
+        "Firestore beginTransaction failed (HTTP " + beginResponse.status +
+        "; " + status + "): " + message,
+      );
     }
 
     const transaction = beginPayload.transaction;
@@ -327,10 +348,20 @@ async function updateFirestoreQuota(
       fields = document.fields || {};
       exists = true;
     } else if (readResponse.status !== 404) {
-      const payload = await readResponse.json().catch(() => ({})) as { error?: { status?: string } };
+      const payload = await readResponse.json().catch(() => ({})) as {
+        error?: { status?: string; message?: string };
+      };
       await rollbackFirestoreTransaction(accessToken, transaction);
-      if (payload.error?.status === "ABORTED" && attempt < 3) continue;
-      throw new Error("Firestore could not read the AI quota record.");
+      const status = String(payload.error?.status || "UNKNOWN").toUpperCase();
+      if (status === "ABORTED" && attempt < 3) continue;
+      const message = String(payload.error?.message || "Firestore quota read failed")
+        .replaceAll(documentUrl, "<quota-document>")
+        .replaceAll(documentName, "<quota-document>")
+        .replace(/[\r\n\t]+/g, " ").slice(0, 180);
+      throw new Error(
+        "Firestore quota read failed (HTTP " + readResponse.status +
+        "; " + status + "): " + message,
+      );
     }
 
     const previousDay = readStringField(fields, "dayKey");
@@ -440,11 +471,31 @@ async function mutateQuota(
   }
 }
 
+/**
+ * Verify the production quota store by committing a no-op update to the
+ * authenticated user's own daily record. This changes only updatedAt and does
+ * not consume tokens or requests, so it can safely run from the status route.
+ */
+export async function verifyAiQuotaStorage(uid: string): Promise<{ dayKey: string }> {
+  const normalizedUid = String(uid || "").trim();
+  if (!normalizedUid || normalizedUid.length > 128 || normalizedUid.includes("/")) {
+    throw new Error("The authenticated user identifier is invalid for quota storage.");
+  }
+
+  const dayKey = getRequestDayKey();
+  const result = await mutateQuota(normalizedUid, dayKey, (current) => ({ ...current }));
+  if (!result.written) {
+    throw new Error("Firestore quota storage probe did not commit a write.");
+  }
+  return { dayKey: result.record.dayKey };
+}
+
 export function createAiRequestContext(): RequestHandler {
   return (_req, _res, next) => {
     usageStorage.run({
       providerAttempts: 0,
       providerFailures: false,
+      failedProviderAttempts: 0,
       hasProviderUsage: false,
       actualTokens: 0,
     }, next);
@@ -462,7 +513,9 @@ export function markAiProviderAttempt(): void {
 
 export function markAiProviderFailure(): void {
   const context = usageStorage.getStore();
-  if (context) context.providerFailures = true;
+  if (!context) return;
+  context.providerFailures = true;
+  context.failedProviderAttempts += 1;
 }
 
 export function recordAiProviderUsage(tokens: number): void {
@@ -472,15 +525,24 @@ export function recordAiProviderUsage(tokens: number): void {
   context.actualTokens += Math.ceil(tokens);
 }
 
-function getSafeUsageCharge(context: AiRequestUsage, reservedTokens: number): number {
+export function getSafeUsageCharge(context: AiRequestUsage, reservedTokens: number): number {
   if (context.providerAttempts === 0) return 0;
-  if (context.providerFailures || !context.hasProviderUsage) {
-    // The request may have reached more than one provider before failing over.
-    // Charge the reservation per attempt so fallback retries cannot multiply
-    // provider spend without consuming the user's protected allowance.
-    return reservedTokens * Math.max(1, context.providerAttempts);
-  }
-  return Math.max(0, context.actualTokens);
+
+  // Charge reported/estimated usage for every successful provider response,
+  // plus a conservative reservation for each failed provider attempt. A failed
+  // attempt may have timed out after the provider accepted and billed it.
+  const successfulUsage = context.hasProviderUsage
+    ? Math.max(0, context.actualTokens)
+    : 0;
+  const failedAttemptReserve = Math.max(0, context.failedProviderAttempts) * reservedTokens;
+
+  // A provider attempt that somehow returned neither a failure nor usage is
+  // charged one reservation rather than being treated as free.
+  const unaccountedAttempts = Math.max(
+    0,
+    context.providerAttempts - context.failedProviderAttempts - (context.hasProviderUsage ? 1 : 0),
+  );
+  return successfulUsage + failedAttemptReserve + unaccountedAttempts * reservedTokens;
 }
 
 function releaseActiveRequest(uid: string): void {
