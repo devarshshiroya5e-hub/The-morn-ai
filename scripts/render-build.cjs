@@ -124,6 +124,9 @@ const expectedUrls = [
   "https://mornai.work.gd/for-skilled-contributors/",
   "https://mornai.work.gd/guides/build-your-startup-team/",
   "https://mornai.work.gd/guides/video-editors-startup-work/",
+  "https://mornai.work.gd/find-startup-co-founder/",
+  "https://mornai.work.gd/ai-startup-workspace/",
+  "https://mornai.work.gd/hire-startup-freelancers/",
 ];
 
 const openTag = "<urlset " + namespace + ">";
