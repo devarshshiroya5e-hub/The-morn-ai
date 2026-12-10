@@ -18,6 +18,10 @@ const expectedUrls = [
   siteOrigin + "/for-skilled-contributors/",
   siteOrigin + "/guides/build-your-startup-team/",
   siteOrigin + "/guides/video-editors-startup-work/",
+  siteOrigin + "/about/",
+  siteOrigin + "/find-startup-co-founder/",
+  siteOrigin + "/ai-startup-workspace/",
+  siteOrigin + "/hire-startup-freelancers/",
 ];
 
 function extractEntries(xml) {

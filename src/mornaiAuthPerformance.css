@@ -1,0 +1,16 @@
+/*
+ * Login and signup dialog: keep the glass look, but avoid stacked backdrop-filter
+ * passes. Each nested blur forces the browser to re-blur everything behind it on
+ * every frame, which made opening the dialog and typing feel laggy.
+ * The surfaces are already nearly opaque white, so the visual result is the same.
+ */
+.mornai-auth-scroll,
+.mornai-auth-scroll .mornai-auth-surface,
+.mornai-auth-scroll .mornai-auth-card,
+.mornai-auth-scroll .mornai-auth-content,
+.mornai-auth-scroll .mornai-auth-glass-side,
+.mornai-auth-scroll .mornai-auth-field,
+.mornai-auth-scroll .mornai-signup-field {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}

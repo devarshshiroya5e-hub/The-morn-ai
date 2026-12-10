@@ -21,6 +21,7 @@ function run(command, args) {
 }
 
 run("vite", ["build"]);
+run("node", ["scripts/prerender-home.cjs"]);
 
 function verifyClientBundleHasNoServerSecrets() {
   const assetsDirectory = "dist/assets";
@@ -127,6 +128,7 @@ const expectedUrls = [
   "https://mornai.work.gd/find-startup-co-founder/",
   "https://mornai.work.gd/ai-startup-workspace/",
   "https://mornai.work.gd/hire-startup-freelancers/",
+  "https://mornai.work.gd/about/",
 ];
 
 const openTag = "<urlset " + namespace + ">";

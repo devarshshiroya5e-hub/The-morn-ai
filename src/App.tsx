@@ -7,7 +7,7 @@ import './lib/mornaiAiDiagnostics';
 import { Navbar } from './components/Navbar';
 import { LegalModal } from './components/LegalModal';
 import { IncomingCallOverlay, IncomingCallInfo } from './components/IncomingCallOverlay';
-import { LandingPage } from './components/LandingPage';
+import { PublicLandingShell } from './components/PublicLandingShell';
 import { buildMornaiNotifications, completeDailyTaskState, DailyTaskAction, ensureDailyTasks, getDailyTasks, MornaiPreferences, nextDailyState, normalizePreferences, dateKey } from './components/mornaiSignals';
 
 // Keep the public landing page eager, and load heavier signed-in views only when
@@ -296,6 +296,15 @@ export default function App() {
   }, []);
 
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+
+  // Fetch the login/signup chunk while the visitor is still reading, so the
+  // first click opens the dialog without a network wait.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void import('./components/AuthModal');
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   // Navigation: 'home' | 'network' | 'workspace' | 'appointments' | 'booking' | 'messages' | 'profile' | 'privacy'
   const [activeView, setActiveView] = useState<'home' | 'network' | 'workspace' | 'appointments' | 'booking' | 'messages' | 'video-call' | 'profile' | 'privacy'>('home');
@@ -1372,23 +1381,17 @@ export default function App() {
 
   if (!authReady || showPublicLanding) {
     return (
-      <motion.div
-        key="mornai-public-entry"
-        initial={{ opacity: 0, y: 4, scale: 0.998 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-        className="mornai-public-scroll"
+      <PublicLandingShell
+        hideBackground={isAuthModalOpen}
+        onOpenAuth={(mode) => {
+          scrollDocumentToTop();
+          setAuthMode(mode);
+          setIsAuthModalOpen(true);
+        }}
+        onOpenPrivacy={() => setActiveView('privacy')}
       >
-        <LandingPage
-          onOpenAuth={(mode) => {
-            scrollDocumentToTop();
-            setAuthMode(mode);
-            setIsAuthModalOpen(true);
-          }}
-          onOpenPrivacy={() => setActiveView('privacy')}
-        />
         {authModals}
-      </motion.div>
+      </PublicLandingShell>
     );
   }
 

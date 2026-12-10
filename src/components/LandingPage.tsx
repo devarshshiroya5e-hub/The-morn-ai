@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Sparkles, BrainCircuit, Rocket, UsersRound, Target, BriefcaseBusiness, ArrowRight, ChevronDown, ChevronUp, ShieldCheck, Zap, Bot, BarChart3 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
+import { useHydrated } from '../lib/useHydrated';
 
 interface LandingPageProps {
   onOpenAuth: (mode: 'login' | 'signup') => void;
@@ -38,6 +39,8 @@ const FAQItem = ({ question, answer }: { question: string; answer: string }) => 
 
 export const LandingPage: React.FC<LandingPageProps> = ({ onOpenAuth, onOpenPrivacy }) => {
   const [side, setSide] = useState<'owner' | 'freelancer'>('owner');
+  // Entrance animations start only after hydration so the prerendered HTML is fully visible without JavaScript.
+  const hydrated = useHydrated();
 
   const sideContent = {
     owner: {
@@ -88,12 +91,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenAuth, onOpenPriv
 
       <main className="relative z-10">
         <section className="px-5 pb-20 pt-20 text-center sm:px-8 sm:pt-24">
-          <motion.div initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .24 }} className="mx-auto max-w-5xl">
+          <motion.div initial={hydrated ? { opacity: 0, y: 18 } : false} animate={{ opacity: 1, y: 0 }} transition={{ duration: .24 }} className="mx-auto max-w-5xl">
             <span className="mornai-glass-pill inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-bold text-indigo-700"><UsersRound className="h-4 w-4" /> Meet the people your startup actually needs</span>
-            <motion.h1 initial={{ opacity: 0, y: 25 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: .04, duration: .28 }} className="mt-7 text-5xl font-extrabold leading-[1.02] tracking-[-.04em] text-slate-950 sm:text-6xl md:text-7xl">
+            <motion.h1 initial={hydrated ? { opacity: 0, y: 25 } : false} animate={{ opacity: 1, y: 0 }} transition={{ delay: .04, duration: .28 }} className="mt-7 text-5xl font-extrabold leading-[1.02] tracking-[-.04em] text-slate-950 sm:text-6xl md:text-7xl">
               Find the people.<br /><span className="text-indigo-600">Build the company.</span>
             </motion.h1>
-            <motion.p initial={{ opacity: 0, y: 18 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: .07 }} className="mx-auto mt-6 max-w-3xl text-base leading-7 text-slate-500 sm:text-lg">
+            <motion.p initial={hydrated ? { opacity: 0, y: 18 } : false} animate={{ opacity: 1, y: 0 }} transition={{ delay: .07 }} className="mx-auto mt-6 max-w-3xl text-base leading-7 text-slate-500 sm:text-lg">
               MornAI connects startup owners with real people who have the skills they need, then adds an AI operating layer that keeps the context, work and relationships moving.
             </motion.p>
             <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
@@ -106,7 +109,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenAuth, onOpenPriv
             </div>
           </motion.div>
 
-          <motion.div initial={{ opacity: 0, y: 35, scale: .97 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ delay: .10, duration: .28 }} className="mx-auto mt-16 max-w-5xl mornai-glass-panel rounded-[30px] p-3">
+          <motion.div initial={hydrated ? { opacity: 0, y: 35, scale: .97 } : false} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ delay: .10, duration: .28 }} className="mx-auto mt-16 max-w-5xl mornai-glass-panel rounded-[30px] p-3">
             <div className="rounded-[24px] border border-slate-100 bg-slate-50 p-4 sm:p-7">
               <div className="flex items-center justify-between border-b border-slate-200 pb-4">
                 <div className="flex gap-2"><span className="h-2.5 w-2.5 rounded-full bg-slate-300"/><span className="h-2.5 w-2.5 rounded-full bg-slate-300"/><span className="h-2.5 w-2.5 rounded-full bg-slate-300"/></div>
@@ -168,7 +171,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenAuth, onOpenPriv
               <p className="mt-4 leading-7 text-slate-500">Instead of treating networking as a directory and AI as a chatbot, MornAI connects the human relationship to the actual startup problem, then keeps the context useful after the introduction.</p>
             </div>
             <div className="mt-10 grid gap-5 md:grid-cols-2">
-              {features.map((feature, i) => { const Icon = feature.icon; return <motion.div key={feature.title} initial={{ opacity: 0, y: 25 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: .2 }} transition={{ delay: i * .06 }} whileHover={{ y: -5 }} className="mornai-glass-card rounded-[26px] p-7 shadow-sm transition-shadow hover:shadow-xl"><span className="grid h-12 w-12 place-items-center rounded-2xl bg-indigo-50 text-indigo-600"><Icon className="h-6 w-6"/></span><h3 className="mt-6 text-xl font-extrabold text-slate-950">{feature.title}</h3><p className="mt-3 leading-7 text-slate-500">{feature.desc}</p></motion.div>; })}
+              {features.map((feature, i) => { const Icon = feature.icon; return <motion.div key={feature.title} initial={hydrated ? { opacity: 0, y: 25 } : false} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true, amount: .2 }} transition={{ delay: i * .06 }} whileHover={{ y: -5 }} className="mornai-glass-card rounded-[26px] p-7 shadow-sm transition-shadow hover:shadow-xl"><span className="grid h-12 w-12 place-items-center rounded-2xl bg-indigo-50 text-indigo-600"><Icon className="h-6 w-6"/></span><h3 className="mt-6 text-xl font-extrabold text-slate-950">{feature.title}</h3><p className="mt-3 leading-7 text-slate-500">{feature.desc}</p></motion.div>; })}
             </div>
           </div>
         </section>
@@ -222,6 +225,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenAuth, onOpenPriv
           <div className="flex flex-wrap items-center justify-center gap-4">
             <a href="/for-startup-founders/" className="font-semibold text-slate-500 transition-colors hover:text-indigo-600">For startup founders</a>
             <a href="/for-skilled-contributors/" className="font-semibold text-slate-500 transition-colors hover:text-indigo-600">For skilled contributors</a>
+            <a href="/about/" className="font-semibold text-slate-500 transition-colors hover:text-indigo-600">About MornAI</a>
             <a href="/guides/build-your-startup-team/" className="font-semibold text-slate-500 transition-colors hover:text-indigo-600">Startup team guide</a>
             <a href="/guides/video-editors-startup-work/" className="font-semibold text-slate-500 transition-colors hover:text-indigo-600">Video editor guide</a>
             <button onClick={onOpenPrivacy} className="font-semibold text-slate-500 hover:text-indigo-600">Privacy Policy</button>

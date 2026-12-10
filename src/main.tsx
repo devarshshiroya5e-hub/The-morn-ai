@@ -1,10 +1,11 @@
 import { Component, ErrorInfo, ReactNode, StrictMode } from 'react';
-import { createRoot } from 'react-dom/client';
+import { createRoot, hydrateRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
 import './mornaiMotionPolish.css';
 import './mornaiPerformance.css';
 import './mornaiButtonStability.css';
+import './mornaiAuthPerformance.css';
 
 
 class RuntimeErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
@@ -65,10 +66,20 @@ class RuntimeErrorBoundary extends Component<{ children: ReactNode }, { error: E
   }
 }
 
-createRoot(document.getElementById('root')!).render(
+const rootElement = document.getElementById('root')!;
+const appTree = (
   <StrictMode>
     <RuntimeErrorBoundary>
       <App />
     </RuntimeErrorBoundary>
-  </StrictMode>,
+  </StrictMode>
 );
+
+// The public homepage is prerendered into #root at build time. Hydrate that
+// markup so visitors and crawlers see real content immediately; fall back to a
+// normal client render when there is no prerendered markup (for example, in dev).
+if (rootElement.hasChildNodes()) {
+  hydrateRoot(rootElement, appTree);
+} else {
+  createRoot(rootElement).render(appTree);
+}

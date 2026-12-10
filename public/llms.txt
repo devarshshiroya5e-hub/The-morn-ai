@@ -1,0 +1,24 @@
+# MornAI
+
+> MornAI is a startup network and AI workspace. Startup founders post roles, find skilled contributors and co-founders, and keep company context, roadmaps and conversations in one place. Skilled contributors build a profile and discover real startup work. It runs in the web browser, and it serves founders and contributors in the United States and other countries.
+
+## Main pages
+
+- [Home](https://mornai.work.gd/): what MornAI is and how to get started
+- [About MornAI](https://mornai.work.gd/about/): what MornAI does, who it is for, and its main features
+- [For startup founders](https://mornai.work.gd/for-startup-founders/): find contributors and organize startup work
+- [For skilled contributors](https://mornai.work.gd/for-skilled-contributors/): discover startup opportunities
+- [How to find a startup co-founder](https://mornai.work.gd/find-startup-co-founder/)
+- [AI workspace for startup founders](https://mornai.work.gd/ai-startup-workspace/)
+- [How to hire freelancers for your startup](https://mornai.work.gd/hire-startup-freelancers/)
+- [How to find the right people for your startup team](https://mornai.work.gd/guides/build-your-startup-team/)
+- [How video editors can find startup work](https://mornai.work.gd/guides/video-editors-startup-work/)
+
+## Key facts
+
+- Name: MornAI
+- Type: web application (no installation required)
+- Audience: startup founders, co-founder seekers, freelancers and skilled contributors
+- Founder features: publish startup roles, browse contributor profiles, keep startup memory, plan roadmaps and tasks, book appointments, hold video calls, and use an AI co-founder assistant
+- Contributor features: build a profile, discover startup roles, message founders, and book conversations
+- Limits: MornAI helps people connect and organize work. It does not guarantee hiring, funding or business results.
