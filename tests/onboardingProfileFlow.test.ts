@@ -34,7 +34,10 @@ test("the first paint constrains the logo before React and app CSS finish loadin
 test("signup requires and stores core profile answers", () => {
   const signup = read("src/components/AuthModal.tsx");
 
-  assert.match(signup, /const progressSteps = 3/);
+  assert.match(signup, /const progressSteps = 2/);
+  assert.doesNotMatch(signup, /step === 3/);
+  assert.doesNotMatch(signup, /Tell us about your startup/);
+  assert.match(signup, /next=\{done\} label="Create my profile"/);
   assert.match(signup, /Country \/ region \(controls subscription currency\)/);
   assert.match(signup, /story\.trim\(\)\.length < 60/);
   assert.match(signup, /skills\.length < 3/);
@@ -58,4 +61,12 @@ test("profile loads legacy stories and renders saved answers", () => {
   assert.match(profile, /ProfileAnswer label="Country \/ region"/);
   assert.match(profile, /skills\.length < 3/);
   assert.match(app, /raw\.onboarding\?\.story/);
+});
+
+test("startup and contributor context can be completed later in the profile", () => {
+  const profile = read("src/components/ProfilePage.tsx");
+
+  assert.doesNotMatch(profile, /startupName \\|\\| ''\\)\\.trim\\(\\)\\.length < 2/);
+  assert.doesNotMatch(profile, /desiredRole \\|\\| ''\\)\\.trim\\(\\)\\.length < 3/);
+  assert.match(profile, /when provided/);
 });

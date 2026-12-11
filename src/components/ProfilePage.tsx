@@ -90,22 +90,34 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ currentUser, onUpdateU
     if (!onboardingState.experienceLevel) return setError('Experience level is required.');
     if (!onboardingState.availability) return setError('Availability is required.');
     if (!onboardingState.workStyle) return setError('Work style is required.');
-    if ((onboardingState.goal || '').trim().length < 30) return setError('Your 90-day goal must be at least 30 characters.');
-    if ((onboardingState.motivation || '').trim().length < 30) return setError('Your motivation must be at least 30 characters.');
-    if ((onboardingState.contribution || '').trim().length < 40) return setError('Your contribution must be at least 40 characters.');
+
+    const goal = (onboardingState.goal || '').trim();
+    const motivation = (onboardingState.motivation || '').trim();
+    const contribution = (onboardingState.contribution || '').trim();
+    if (goal && goal.length < 30) return setError('Your 90-day goal must be at least 30 characters when provided.');
+    if (motivation && motivation.length < 30) return setError('Your motivation must be at least 30 characters when provided.');
+    if (contribution && contribution.length < 40) return setError('Your contribution must be at least 40 characters when provided.');
+
     if (currentUser.role === 'founder') {
-      if ((onboardingState.startupName || '').trim().length < 2) return setError('Startup name is required.');
-      if ((onboardingState.industry || '').trim().length < 2) return setError('Industry is required.');
-      if ((onboardingState.problem || '').trim().length < 40) return setError('Problem must be at least 40 characters.');
-      if ((onboardingState.targetCustomer || '').trim().length < 25) return setError('Target customer must be at least 25 characters.');
-      if (!onboardingState.startupStage) return setError('Startup stage is required.');
-      if ((onboardingState.previousWins || '').trim() && (onboardingState.previousWins || '').trim().length < 40) return setError('Previous wins must be at least 40 characters when provided.');
-      if (!onboardingState.traction) return setError('Traction is required.');
+      const startupName = (onboardingState.startupName || '').trim();
+      const industry = (onboardingState.industry || '').trim();
+      const problem = (onboardingState.problem || '').trim();
+      const targetCustomer = (onboardingState.targetCustomer || '').trim();
+      const previousWins = (onboardingState.previousWins || '').trim();
+      if (startupName && startupName.length < 2) return setError('Startup name must be at least 2 characters when provided.');
+      if (industry && industry.length < 2) return setError('Industry must be at least 2 characters when provided.');
+      if (problem && problem.length < 40) return setError('Problem must be at least 40 characters when provided.');
+      if (targetCustomer && targetCustomer.length < 25) return setError('Target customer must be at least 25 characters when provided.');
+      if (previousWins && previousWins.length < 40) return setError('Previous wins must be at least 40 characters when provided.');
     } else {
-      if ((onboardingState.desiredRole || '').trim().length < 3) return setError('Desired role is required.');
-      if ((onboardingState.focusAreas || '').trim().length < 25) return setError('Focus areas must be at least 25 characters.');
-      if ((onboardingState.achievements || '').trim() && (onboardingState.achievements || '').trim().length < 40) return setError('Achievements must be at least 40 characters when provided.');
-      if ((onboardingState.idealStartup || '').trim() && (onboardingState.idealStartup || '').trim().length < 25) return setError('Ideal startup must be at least 25 characters when provided.');
+      const desiredRole = (onboardingState.desiredRole || '').trim();
+      const focusAreas = (onboardingState.focusAreas || '').trim();
+      const achievements = (onboardingState.achievements || '').trim();
+      const idealStartup = (onboardingState.idealStartup || '').trim();
+      if (desiredRole && desiredRole.length < 3) return setError('Desired role must be at least 3 characters when provided.');
+      if (focusAreas && focusAreas.length < 25) return setError('Focus areas must be at least 25 characters when provided.');
+      if (achievements && achievements.length < 40) return setError('Achievements must be at least 40 characters when provided.');
+      if (idealStartup && idealStartup.length < 25) return setError('Ideal startup must be at least 25 characters when provided.');
     }
     setSaving(true);
     setError('');
