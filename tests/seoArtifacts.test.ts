@@ -184,15 +184,62 @@ test("legacy Firebase web.app URLs redirect to the custom domain and preserve th
     path.join(publicDir, "for-skilled-contributors", "index.html"),
     path.join(publicDir, "guides", "build-your-startup-team", "index.html"),
     path.join(publicDir, "guides", "video-editors-startup-work", "index.html"),
+    path.join(publicDir, "find-startup-co-founder", "index.html"),
+    path.join(publicDir, "ai-startup-workspace", "index.html"),
+    path.join(publicDir, "hire-startup-freelancers", "index.html"),
+    path.join(publicDir, "about", "index.html"),
   ];
 
   for (const pagePath of pages) {
     const html = fs.readFileSync(pagePath, "utf8");
     assert.ok(html.includes('id="mornai-domain-migration"'), "missing legacy-domain redirect in " + pagePath);
-    assert.ok(html.includes('window.location.hostname === "themorn-ai.web.app"'), "redirect must target only the old web.app hostname in " + pagePath);
+    for (const host of ["themorn-ai.web.app", "mornai-primary.web.app", "mornai.web.app"]) {
+      assert.ok(html.includes('"'+host+'"'), "missing redirect for Firebase alias " + host + " in " + pagePath);
+    }
+    assert.ok(html.includes('legacyHosts.indexOf(window.location.hostname) !== -1'), "redirect must use the explicit Firebase host allow-list in " + pagePath);
     assert.ok(html.includes('window.location.replace('), "legacy URL must be replaced in browser history in " + pagePath);
     assert.ok(html.includes('"https://mornai.work.gd"'), "redirect target must be the custom domain in " + pagePath);
     assert.ok(html.includes("window.location.pathname") && html.includes("window.location.search") && html.includes("window.location.hash"), "redirect must preserve path, query and hash in " + pagePath);
-    assert.ok(!html.includes('hostname === "themorn-ai.firebaseapp.com"'), "do not redirect Firebase Auth callback hostname in " + pagePath);
+    assert.ok(!html.includes('"themorn-ai.firebaseapp.com"'), "do not redirect Firebase Auth callback hostname in " + pagePath);
   }
+});
+
+
+test("homepage declares one authoritative MornAI site name with Google-supported alternatives", () => {
+  const homepage = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  const jsonLd = homepage.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/i)?.[1];
+  assert.ok(jsonLd, "homepage must include JSON-LD structured data");
+  const graph = JSON.parse(jsonLd);
+  const websiteNodes = graph["@graph"].filter((node) => node["@type"] === "WebSite");
+  assert.equal(websiteNodes.length, 1, "use one WebSite node on the homepage");
+  assert.equal(websiteNodes[0].name, "MornAI");
+  assert.equal(websiteNodes[0].url, siteOrigin + "/");
+  assert.deepEqual(websiteNodes[0].alternateName, ["Morn AI", "mornai.work.gd"]);
+  assert.match(homepage, /<meta name="application-name" content="MornAI"/);
+  assert.match(homepage, /<title>MornAI \| Startup Talent Marketplace &amp; AI Workspace<\/title>/);
+  assert.match(homepage, /<meta property="og:site_name" content="MornAI"/);
+});
+
+test("MornAI web manifest uses the canonical branded identity and existing square logo", () => {
+  const manifestPath = path.join(publicDir, "site.webmanifest");
+  assert.ok(fs.existsSync(manifestPath), "web manifest must be deployed");
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  assert.equal(manifest.name, "MornAI");
+  assert.equal(manifest.short_name, "MornAI");
+  assert.equal(manifest.start_url, "/");
+  assert.equal(manifest.icons[0].src, "/mornai-logo.jpg");
+  assert.equal(manifest.icons[0].type, "image/jpeg");
+  assert.equal(manifest.icons[0].sizes, "877x877");
+});
+
+test("Firebase deployment publishes both the primary site and the legacy 301 redirect site", () => {
+  const workflow = fs.readFileSync(path.join(root, ".github", "workflows", "firebase-deploy.yml"), "utf8");
+  assert.match(workflow, /--only hosting:primary,hosting:legacy,firestore:rules,firestore:indexes/);
+  const firebaseConfig = JSON.parse(fs.readFileSync(path.join(root, "firebase.json"), "utf8"));
+  const legacy = firebaseConfig.hosting.find((entry) => entry.target === "legacy");
+  assert.ok(legacy, "legacy Hosting target must exist");
+  assert.deepEqual(legacy.redirects, [
+    { source: "/", destination: "https://mornai.work.gd/", type: 301 },
+    { source: "/:path*", destination: "https://mornai.work.gd/:path", type: 301 }
+  ]);
 });
