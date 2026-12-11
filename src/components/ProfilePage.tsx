@@ -29,7 +29,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ currentUser, onUpdateU
   const onboarding = currentUser.onboarding || {};
   const [name, setName] = useState(currentUser.name || '');
   const [title, setTitle] = useState(currentUser.title || '');
-  const [bio, setBio] = useState(currentUser.bio || '');
+  const [bio, setBio] = useState(currentUser.bio || currentUser.onboarding?.story || '');
   const [skills, setSkills] = useState<string[]>(currentUser.skills || []);
   const [query, setQuery] = useState('');
   const [onboardingState, setOnboardingState] = useState({ ...onboarding });
@@ -61,7 +61,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ currentUser, onUpdateU
   useEffect(() => {
     setName(currentUser.name || '');
     setTitle(currentUser.title || '');
-    setBio(currentUser.bio || '');
+    setBio(currentUser.bio || currentUser.onboarding?.story || '');
     setSkills(currentUser.skills || []);
     setOnboardingState({ ...(currentUser.onboarding || {}) });
   }, [currentUser]);
@@ -86,6 +86,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ currentUser, onUpdateU
     if (name.trim().length < 2) return setError('Name must be at least 2 characters.');
     if (bio.trim().length < 60) return setError('Profile story must be at least 60 characters.');
     if (skills.length < 3) return setError('Keep at least 3 skills on your profile.');
+    if (!onboardingState.countryCode) return setError('Choose your country or region to set the subscription currency.');
     if (!onboardingState.experienceLevel) return setError('Experience level is required.');
     if (!onboardingState.availability) return setError('Availability is required.');
     if (!onboardingState.workStyle) return setError('Work style is required.');
@@ -97,13 +98,14 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ currentUser, onUpdateU
       if ((onboardingState.industry || '').trim().length < 2) return setError('Industry is required.');
       if ((onboardingState.problem || '').trim().length < 40) return setError('Problem must be at least 40 characters.');
       if ((onboardingState.targetCustomer || '').trim().length < 25) return setError('Target customer must be at least 25 characters.');
-      if ((onboardingState.previousWins || '').trim().length < 40) return setError('Previous wins must be at least 40 characters.');
+      if (!onboardingState.startupStage) return setError('Startup stage is required.');
+      if ((onboardingState.previousWins || '').trim() && (onboardingState.previousWins || '').trim().length < 40) return setError('Previous wins must be at least 40 characters when provided.');
       if (!onboardingState.traction) return setError('Traction is required.');
     } else {
       if ((onboardingState.desiredRole || '').trim().length < 3) return setError('Desired role is required.');
       if ((onboardingState.focusAreas || '').trim().length < 25) return setError('Focus areas must be at least 25 characters.');
-      if ((onboardingState.achievements || '').trim().length < 40) return setError('Achievements must be at least 40 characters.');
-      if ((onboardingState.idealStartup || '').trim().length < 25) return setError('Ideal startup must be at least 25 characters.');
+      if ((onboardingState.achievements || '').trim() && (onboardingState.achievements || '').trim().length < 40) return setError('Achievements must be at least 40 characters when provided.');
+      if ((onboardingState.idealStartup || '').trim() && (onboardingState.idealStartup || '').trim().length < 25) return setError('Ideal startup must be at least 25 characters when provided.');
     }
     setSaving(true);
     setError('');
@@ -120,7 +122,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ currentUser, onUpdateU
         title: title.trim() || currentUser.title,
         bio: bio.trim(),
         skills,
-        onboarding: onboardingState,
+        onboarding: { ...onboardingState, story: bio.trim() },
       };
 
       await setDoc(
@@ -189,6 +191,40 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ currentUser, onUpdateU
                 label="Billing currency"
                 value={`${currencyForCountry(onboardingState.countryCode)} · ${onboardingState.region || onboardingState.countryCode || 'Set region'}`}
               />
+            </div>
+            <div className="mt-4 flex flex-wrap gap-2">
+              {skills.map((skill) => (
+                <span key={skill} className="rounded-full bg-indigo-50 px-2.5 py-1 text-[10px] font-bold text-indigo-700">{skill}</span>
+              ))}
+            </div>
+          </section>
+
+          <section className="mornai-glass-card rounded-[28px] p-6">
+            <h3 className="font-extrabold text-slate-950">Your saved answers</h3>
+            <p className="mt-1 text-xs text-slate-400">The information you provided during account creation.</p>
+            <div className="mt-4 space-y-3">
+              <ProfileAnswer label="Profile story" value={bio} />
+              <ProfileAnswer label="90-day goal" value={onboardingState.goal} />
+              <ProfileAnswer label="What you can contribute" value={onboardingState.contribution} />
+              <ProfileAnswer label="Why startups?" value={onboardingState.motivation} />
+              {founder ? (
+                <>
+                  <ProfileAnswer label="Startup / project" value={onboardingState.startupName} />
+                  <ProfileAnswer label="Industry" value={onboardingState.industry} />
+                  <ProfileAnswer label="Startup stage" value={onboardingState.startupStage} />
+                  <ProfileAnswer label="Problem" value={onboardingState.problem} />
+                  <ProfileAnswer label="Target customer" value={onboardingState.targetCustomer} />
+                  <ProfileAnswer label="Traction" value={onboardingState.traction} />
+                  <ProfileAnswer label="Previous wins" value={onboardingState.previousWins} />
+                </>
+              ) : (
+                <>
+                  <ProfileAnswer label="Desired role" value={onboardingState.desiredRole} />
+                  <ProfileAnswer label="Problems to work on" value={onboardingState.focusAreas} />
+                  <ProfileAnswer label="Ideal startup" value={onboardingState.idealStartup} />
+                  <ProfileAnswer label="Achievements / proof of work" value={onboardingState.achievements} />
+                </>
+              )}
             </div>
           </section>
 
@@ -310,7 +346,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ currentUser, onUpdateU
 
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <EditorSelect label="Experience level" value={onboardingState.experienceLevel || ''} onChange={(v) => setField('experienceLevel', v)} options={['Student / Early career','1–2 years','3–5 years','6–10 years','10+ years']} />
-              <EditorSelect label="Availability" value={onboardingState.availability || ''} onChange={(v) => setField('availability', v)} options={['Part-time (5–20 hours / week)','Full-time (20+ hours / week)','Flexible / project-based']} />
+              <EditorSelect label="Availability" value={onboardingState.availability || ''} onChange={(v) => setField('availability', v)} options={['Under 5 hours','5–10 hours','10–20 hours','20–30 hours','30+ hours']} />
               <EditorSelect label="Work style" value={onboardingState.workStyle || ''} onChange={(v) => setField('workStyle', v)} options={['Remote','Hybrid','In-person','Flexible']} />
             </div>
 
@@ -329,6 +365,17 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ currentUser, onUpdateU
           </div>
         </section>
       </div>
+    </div>
+  );
+};
+
+const ProfileAnswer = ({ label, value }: { label: string; value?: string }) => {
+  const answer = String(value || '').trim();
+  if (!answer) return null;
+  return (
+    <div className="border-b border-slate-100 pb-3 last:border-0 last:pb-0">
+      <p className="text-[10px] font-bold uppercase tracking-[.12em] text-slate-400">{label}</p>
+      <p className="mt-1 whitespace-pre-wrap break-words text-xs leading-6 text-slate-700">{answer}</p>
     </div>
   );
 };
