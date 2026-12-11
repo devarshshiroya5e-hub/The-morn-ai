@@ -155,7 +155,7 @@ const normalizeUser = (raw: User, fallbackId = ''): User => ({
     ? raw.avatar
     : `https://ui-avatars.com/api/?name=${encodeURIComponent(typeof raw.name === 'string' && raw.name ? raw.name : 'Member')}&background=5B5CF0&color=fff`,
   title: typeof raw.title === 'string' ? raw.title : 'Startup builder',
-  bio: typeof raw.bio === 'string' ? raw.bio : '',
+  bio: typeof raw.bio === 'string' && raw.bio.trim() ? raw.bio : (typeof raw.onboarding?.story === 'string' ? raw.onboarding.story : ''),
   skills: Array.isArray(raw.skills) ? raw.skills.filter((value): value is string => typeof value === 'string') : [],
   startupId: typeof raw.startupId === 'string' ? raw.startupId : undefined,
   hourlyRate: typeof raw.hourlyRate === 'string' ? raw.hourlyRate : undefined,

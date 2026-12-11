@@ -1,11 +1,6 @@
 import { Component, ErrorInfo, ReactNode, StrictMode } from 'react';
 import { createRoot, hydrateRoot } from 'react-dom/client';
 import App from './App.tsx';
-import './index.css';
-import './mornaiMotionPolish.css';
-import './mornaiPerformance.css';
-import './mornaiButtonStability.css';
-import './mornaiAuthPerformance.css';
 
 
 class RuntimeErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
