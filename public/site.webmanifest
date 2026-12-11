@@ -1,0 +1,18 @@
+{
+  "name": "MornAI",
+  "short_name": "MornAI",
+  "description": "A startup talent marketplace connecting founders with skilled freelancers and contributors, with an AI workspace for planning and company context.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#7c3aed",
+  "icons": [
+    {
+      "src": "/mornai-logo.jpg",
+      "sizes": "877x877",
+      "type": "image/jpeg",
+      "purpose": "any"
+    }
+  ]
+}
