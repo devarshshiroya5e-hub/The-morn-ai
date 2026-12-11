@@ -303,7 +303,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const validateStep = () => {
     if (step === 1) {
       if (name.trim().length < 2) return 'Full name must be at least 2 characters.';
-      if (!/^\\S+@\\S+\\.\\S+$/.test(email.trim())) return 'Enter a valid email address.';
+      const emailParts = email.trim().split('@');
+      if (emailParts.length !== 2 || !emailParts[0] || !emailParts[1].includes('.') || emailParts[1].startsWith('.') || emailParts[1].endsWith('.')) return 'Enter a valid email address.';
       if (!googleUser && password.length < 8) return 'Password must be at least 8 characters.';
       return '';
     }
@@ -385,7 +386,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       role,
       avatar: fu.photoURL || avatar(displayName),
       title: role === 'founder' ? (profileTitle.trim() || 'Founder') : (desiredRole.trim() || skills[0] || 'Startup contributor'),
-      bio: story.trim() || contribution.trim(),
+      bio: story.trim(),
       skills,
       onboarding,
     };
@@ -807,7 +808,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                                   <Field icon={<BriefcaseBusiness />} type="text" placeholder="Industry (e.g. SaaS, health, education)" value={industry} set={setIndustry} minLength={2} />
                                   <Select p="Startup stage" value={stage} set={setStage} options={['Idea','MVP','Early traction','Growing team']} />
                                   <Select p="Current traction" value={traction} set={setTraction} options={['Pre-launch','MVP users','Early revenue','Growing revenue','Established customer base']} />
-                                  <Field icon={<UserCircle2 />} type="text" placeholder="Your professional / founder title (optional)" value={profileTitle} set={setProfileTitle} />
+                                  <Field icon={<UserCircle2 />} type="text" placeholder="Your professional / founder title (optional)" value={profileTitle} set={setProfileTitle} required={false} />
                                 </div>
                                 <LongField label="What problem is your startup solving?" value={problem} set={setProblem} minLength={40} rows={4} placeholder="Describe the problem your startup is trying to solve." />
                                 <LongField label="Who is your target customer?" value={targetCustomer} set={setTargetCustomer} minLength={25} rows={3} placeholder="Describe the people or organizations you want to serve." />
@@ -882,11 +883,11 @@ const Pill = ({ children, icon }: any) => (
   </span>
 );
 
-const Field = ({ icon, type, placeholder, value, set, disabled, minLength }: any) => (
+const Field = ({ icon, type, placeholder, value, set, disabled, minLength, required = true }: any) => (
   <motion.div whileFocus={{ scale: 1.006 }} className="relative">
     <span className="absolute left-4 top-3.5 z-10 text-slate-400 [&>svg]:h-5 [&>svg]:w-5">{icon}</span>
     <input
-      required
+      required={required}
       minLength={minLength}
       disabled={disabled}
       type={type}
