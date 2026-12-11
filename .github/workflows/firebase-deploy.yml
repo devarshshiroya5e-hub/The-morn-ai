@@ -58,4 +58,4 @@ jobs:
 
       - name: Deploy Hosting and Firestore
         run: |
-          npx firebase-tools@latest deploy --project themorn-ai --only hosting:primary,firestore:rules,firestore:indexes --non-interactive
+          npx firebase-tools@latest deploy --project themorn-ai --only hosting:primary,hosting:legacy,firestore:rules,firestore:indexes --non-interactive
