@@ -3,7 +3,12 @@
 <head>
     <script id="mornai-domain-migration">
     (function () {
-      if (window.location.hostname === "themorn-ai.web.app") {
+      var legacyHosts = [
+        "themorn-ai.web.app",
+        "mornai-primary.web.app",
+        "mornai.web.app"
+      ];
+      if (legacyHosts.indexOf(window.location.hostname) !== -1) {
         window.location.replace(
           "https://mornai.work.gd" +
           window.location.pathname +
