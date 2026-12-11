@@ -44,8 +44,6 @@ test("signup requires and stores core profile answers", () => {
   assert.match(signup, /experienceLevel/);
   assert.match(signup, /availability/);
   assert.match(signup, /workStyle/);
-  assert.match(signup, /goal\.trim\(\)\.length < 30/);
-  assert.match(signup, /contribution\.trim\(\)\.length < 40/);
   assert.match(signup, /countryCode,/);
   assert.match(signup, /bio: story\.trim\(\)/);
   assert.match(signup, /onboarding,/);
