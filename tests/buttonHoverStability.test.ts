@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const root = process.cwd();
-const entry = fs.readFileSync(path.join(root, "src", "main.tsx"), "utf8");
+const entry = fs.readFileSync(path.join(root, "src", "bootstrap.ts"), "utf8");
 const stabilityCss = fs.readFileSync(path.join(root, "src", "mornaiButtonStability.css"), "utf8");
 
 test("button stability stylesheet is loaded after existing motion styles", () => {
