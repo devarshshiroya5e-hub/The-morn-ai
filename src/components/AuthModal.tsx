@@ -296,7 +296,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   const addSkill = (x: string) => {
     const clean = x.trim();
-    if (clean && !skills.includes(clean)) setSkills([...skills, clean]);
+    if (clean && !skills.some((skill) => skill.toLowerCase() === clean.toLowerCase())) setSkills([...skills, clean]);
     setQuery('');
   };
 

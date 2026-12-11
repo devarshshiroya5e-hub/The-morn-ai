@@ -204,6 +204,10 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ currentUser, onUpdateU
             <p className="mt-1 text-xs text-slate-400">The information you provided during account creation.</p>
             <div className="mt-4 space-y-3">
               <ProfileAnswer label="Profile story" value={bio} />
+              <ProfileAnswer label="Country / region" value={onboardingState.region || onboardingState.countryCode} />
+              <ProfileAnswer label="Experience level" value={onboardingState.experienceLevel} />
+              <ProfileAnswer label="Weekly availability" value={onboardingState.availability} />
+              <ProfileAnswer label="Preferred work style" value={onboardingState.workStyle} />
               <ProfileAnswer label="90-day goal" value={onboardingState.goal} />
               <ProfileAnswer label="What you can contribute" value={onboardingState.contribution} />
               <ProfileAnswer label="Why startups?" value={onboardingState.motivation} />
@@ -267,8 +271,8 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ currentUser, onUpdateU
 
         <section className="mornai-glass-card rounded-[28px] p-6 sm:p-8">
           <div className="grid gap-4 sm:grid-cols-2">
-            <EditorField showAi={false} label="Name" value={name} onChange={setName} min={2} />
-            <EditorField showAi={false} label="Professional / founder title" value={title} onChange={setTitle} min={3} />
+            <EditorField showAi={false} label="Name" value={name} onChange={(value) => { setName(value); setSaved(false); }} min={2} />
+            <EditorField showAi={false} label="Professional / founder title" value={title} onChange={(value) => { setTitle(value); setSaved(false); }} min={3} />
           </div>
 
           <div className="mt-4">
@@ -288,7 +292,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ currentUser, onUpdateU
             </p>
           </div>
 
-          <EditorArea label="Profile story" value={bio} onChange={setBio} min={60} rows={7} />
+          <EditorArea label="Profile story" value={bio} onChange={(value) => { setBio(value); setSaved(false); }} min={60} rows={7} />
 
           <div className="mt-6">
             <label className="mb-2 block text-xs font-bold text-slate-500">Skills (minimum 3)</label>
@@ -358,7 +362,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ currentUser, onUpdateU
           {error && <p className="mt-5 rounded-2xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-semibold text-red-600">{error}</p>}
 
           <div className="mt-7 flex flex-wrap items-center justify-between gap-3">
-            <div className="text-xs text-slate-400">{saved ? 'Profile saved successfully.' : 'Your changes are saved to your Firebase profile.'}</div>
+            <div className="text-xs text-slate-400">{saved ? 'Profile saved successfully.' : 'Changes are pending. Select Save profile to update your account.'}</div>
             <button onClick={save} disabled={saving} className="flex items-center gap-2 rounded-2xl bg-slate-950 px-5 py-3.5 text-sm font-bold text-white shadow-lg shadow-slate-300/25 transition hover:bg-indigo-700 disabled:opacity-60">
               <Save className="h-4 w-4" /> {saving ? 'Saving…' : 'Save profile'}
             </button>
