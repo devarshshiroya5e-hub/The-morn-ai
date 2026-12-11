@@ -6,7 +6,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft, ArrowRight, Check, CheckCircle2, Lock, Mail, Rocket, Search, Sparkles,
   UserRound, UsersRound, X, BrainCircuit, Target, BriefcaseBusiness, Zap, ShieldCheck,
-  Award, Compass, Clock3, Lightbulb, Building2, UserCircle2
+  Award, Compass, Clock3, Lightbulb
 } from 'lucide-react';
 import { auth, db, googleProvider } from '../lib/firebase';
 import { User, UserRole } from '../types';

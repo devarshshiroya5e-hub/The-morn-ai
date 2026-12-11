@@ -63,10 +63,12 @@ test("profile loads legacy stories and renders saved answers", () => {
   assert.match(app, /raw\.onboarding\?\.story/);
 });
 
-test("startup and contributor context can be completed later in the profile", () => {
+test("startup and contributor context is optional until the user fills it in", () => {
   const profile = read("src/components/ProfilePage.tsx");
 
-  assert.doesNotMatch(profile, /startupName \\|\\| ''\\)\\.trim\\(\\)\\.length < 2/);
-  assert.doesNotMatch(profile, /desiredRole \\|\\| ''\\)\\.trim\\(\\)\\.length < 3/);
+  assert.match(profile, /if \(startupName && startupName\.length < 2\)/);
+  assert.match(profile, /if \(desiredRole && desiredRole\.length < 3\)/);
+  assert.doesNotMatch(profile, /Startup name is required/);
+  assert.doesNotMatch(profile, /Desired role is required/);
   assert.match(profile, /when provided/);
 });
