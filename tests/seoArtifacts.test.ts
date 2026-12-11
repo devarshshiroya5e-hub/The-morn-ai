@@ -216,6 +216,7 @@ test("homepage declares one authoritative MornAI site name with Google-supported
   assert.equal(websiteNodes[0].url, siteOrigin + "/");
   assert.deepEqual(websiteNodes[0].alternateName, ["Morn AI", "mornai.work.gd"]);
   assert.match(homepage, /<meta name="application-name" content="MornAI"/);
+  assert.match(homepage, /<title>MornAI \| Startup Talent Marketplace &amp; AI Workspace<\/title>/);
   assert.match(homepage, /<meta property="og:site_name" content="MornAI"/);
 });
 
