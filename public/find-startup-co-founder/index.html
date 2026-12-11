@@ -1,7 +1,25 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
+  
+  <script id="mornai-domain-migration">
+    (function () {
+      var legacyHosts = [
+        "themorn-ai.web.app",
+        "mornai-primary.web.app",
+        "mornai.web.app"
+      ];
+      if (legacyHosts.indexOf(window.location.hostname) !== -1) {
+        window.location.replace(
+          "https://mornai.work.gd" +
+          window.location.pathname +
+          window.location.search +
+          window.location.hash
+        );
+      }
+    })();
+  </script>
+<meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>How to Find a Startup Co-Founder | MornAI</title>
   <meta name="description" content="A practical guide to finding a startup co-founder: what to look for, where to search, how to test working fit, and what to agree on before sharing equity." />
