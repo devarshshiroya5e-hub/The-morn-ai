@@ -6,7 +6,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft, ArrowRight, Check, CheckCircle2, Lock, Mail, Rocket, Search, Sparkles,
   UserRound, UsersRound, X, BrainCircuit, Target, BriefcaseBusiness, Zap, ShieldCheck,
-  Award, Compass, Clock3, Lightbulb, Building2, UserCircle2
+  Award, Compass, Clock3, Lightbulb
 } from 'lucide-react';
 import { auth, db, googleProvider } from '../lib/firebase';
 import { User, UserRole } from '../types';
@@ -223,7 +223,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   }, [isOpen, initialMode]);
 
-  const progressSteps = 3;
+  const progressSteps = 2;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -316,28 +316,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       if (!experienceLevel) return 'Choose your experience level.';
       if (!availability) return 'Choose your weekly availability.';
       if (!workStyle) return 'Choose your preferred work style.';
-      return '';
-    }
-
-    if (step === 3) {
-      if (goal.trim().length < 30) return 'Your 90-day goal must be at least 30 characters.';
-      if (contribution.trim().length < 40) return 'Your contribution must be at least 40 characters.';
-      if (motivation.trim().length < 30) return 'Explain why you want to work with startups in at least 30 characters.';
-
-      if (role === 'founder') {
-        if (startup.trim().length < 2) return 'Startup or project name must be at least 2 characters.';
-        if (industry.trim().length < 2) return 'Enter your startup industry.';
-        if (!stage) return 'Choose your startup stage.';
-        if (problem.trim().length < 40) return 'Describe the problem in at least 40 characters.';
-        if (targetCustomer.trim().length < 25) return 'Describe your target customer in at least 25 characters.';
-        if (!traction) return 'Choose your current traction.';
-        if (previousWins.trim() && previousWins.trim().length < 40) return 'Previous experience must be at least 40 characters when provided.';
-      } else {
-        if (desiredRole.trim().length < 3) return 'Your desired startup role must be at least 3 characters.';
-        if (focusAreas.trim().length < 25) return 'Describe the problems you want to work on in at least 25 characters.';
-        if (achievements.trim() && achievements.trim().length < 40) return 'Achievements must be at least 40 characters when provided.';
-        if (idealStartup.trim() && idealStartup.trim().length < 25) return 'Your ideal startup description must be at least 25 characters when provided.';
-      }
       return '';
     }
 
@@ -784,55 +762,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                             </div>
 
                             <Error text={error} />
-                            <Next
-                              back={() => setStep(1)}
-                              next={() => {
-                                const validation = validateStep();
-                                if (validation) { setError(validation); return; }
-                                setError('');
-                                setStep(3);
-                              }}
-                              label="Continue"
-                            />
-                          </>
-                        )}
-
-                        {step === 3 && (
-                          <>
-                            <Head n="03" title={role === 'founder' ? 'Tell us about your startup' : 'Tell us what you want to build'} text="These answers give your MornAI profile useful context. They stay editable in your profile after signup." />
-
-                            {role === 'founder' ? (
-                              <>
-                                <div className="mt-6 grid gap-4 sm:grid-cols-2">
-                                  <Field icon={<Building2 />} type="text" placeholder="Startup / project name" value={startup} set={setStartup} minLength={2} />
-                                  <Field icon={<BriefcaseBusiness />} type="text" placeholder="Industry (e.g. SaaS, health, education)" value={industry} set={setIndustry} minLength={2} />
-                                  <Select p="Startup stage" value={stage} set={setStage} options={['Idea','MVP','Early traction','Growing team']} />
-                                  <Select p="Current traction" value={traction} set={setTraction} options={['Pre-launch','MVP users','Early revenue','Growing revenue','Established customer base']} />
-                                  <Field icon={<UserCircle2 />} type="text" placeholder="Your professional / founder title (optional)" value={profileTitle} set={setProfileTitle} required={false} />
-                                </div>
-                                <LongField label="What problem is your startup solving?" value={problem} set={setProblem} minLength={40} rows={4} placeholder="Describe the problem your startup is trying to solve." />
-                                <LongField label="Who is your target customer?" value={targetCustomer} set={setTargetCustomer} minLength={25} rows={3} placeholder="Describe the people or organizations you want to serve." />
-                                <LongField label="Relevant experience / previous wins (optional)" value={previousWins} set={setPreviousWins} minLength={40} required={false} rows={3} placeholder="Add relevant work, projects or milestones. Leave blank when you are just starting." />
-                              </>
-                            ) : (
-                              <>
-                                <div className="mt-6 grid gap-4 sm:grid-cols-2">
-                                  <Field icon={<BriefcaseBusiness />} type="text" placeholder="Desired startup role" value={desiredRole} set={setDesiredRole} minLength={3} />
-                                  <LongField label="Problems you want to work on" value={focusAreas} set={setFocusAreas} minLength={25} rows={3} placeholder="What kind of startup problems would you like to help solve?" />
-                                </div>
-                                <LongField label="Ideal startup / work environment (optional)" value={idealStartup} set={setIdealStartup} minLength={25} required={false} rows={3} placeholder="Describe the team, stage or work environment you prefer." />
-                                <LongField label="Achievements / proof of work (optional)" value={achievements} set={setAchievements} minLength={40} required={false} rows={3} placeholder="Mention projects, measurable results or work samples. Leave blank if you are just starting." />
-                              </>
-                            )}
-
-                            <div className="mt-6 border-t border-slate-200/70 pt-6">
-                              <LongField label="What can you contribute?" value={contribution} set={setContribution} minLength={40} rows={3} placeholder="Explain the skills, time or results you can contribute." />
-                              <LongField label="Your 90-day goal" value={goal} set={setGoal} minLength={30} rows={3} placeholder="What concrete result do you want to achieve in the next 90 days?" />
-                              <LongField label="Why do you want to work with startups?" value={motivation} set={setMotivation} minLength={30} rows={3} placeholder="What motivates you to build or work with early-stage companies?" />
-                            </div>
-
-                            <Error text={error} />
-                            <Next back={() => setStep(2)} next={done} label="Create my profile" loading={loading} />
+                            <Next back={() => setStep(1)} next={done} label="Create my profile" loading={loading} />
                           </>
                         )}
 
@@ -856,7 +786,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
 const Head = ({ n, title, text }: any) => (
   <>
-    <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-xs font-bold tracking-[.2em] text-indigo-600">{n} / 03</motion.span>
+    <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-xs font-bold tracking-[.2em] text-indigo-600">{n} / 02</motion.span>
     <h2 className="mt-3 text-3xl font-bold tracking-tight text-slate-950">{title}</h2>
     <p className="mt-2 text-sm leading-7 text-slate-500">{text}</p>
   </>

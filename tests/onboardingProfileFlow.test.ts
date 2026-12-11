@@ -34,15 +34,16 @@ test("the first paint constrains the logo before React and app CSS finish loadin
 test("signup requires and stores core profile answers", () => {
   const signup = read("src/components/AuthModal.tsx");
 
-  assert.match(signup, /const progressSteps = 3/);
+  assert.match(signup, /const progressSteps = 2/);
+  assert.doesNotMatch(signup, /step === 3/);
+  assert.doesNotMatch(signup, /Tell us about your startup/);
+  assert.match(signup, /next=\{done\} label="Create my profile"/);
   assert.match(signup, /Country \/ region \(controls subscription currency\)/);
   assert.match(signup, /story\.trim\(\)\.length < 60/);
   assert.match(signup, /skills\.length < 3/);
   assert.match(signup, /experienceLevel/);
   assert.match(signup, /availability/);
   assert.match(signup, /workStyle/);
-  assert.match(signup, /goal\.trim\(\)\.length < 30/);
-  assert.match(signup, /contribution\.trim\(\)\.length < 40/);
   assert.match(signup, /countryCode,/);
   assert.match(signup, /bio: story\.trim\(\)/);
   assert.match(signup, /onboarding,/);
@@ -58,4 +59,14 @@ test("profile loads legacy stories and renders saved answers", () => {
   assert.match(profile, /ProfileAnswer label="Country \/ region"/);
   assert.match(profile, /skills\.length < 3/);
   assert.match(app, /raw\.onboarding\?\.story/);
+});
+
+test("startup and contributor context is optional until the user fills it in", () => {
+  const profile = read("src/components/ProfilePage.tsx");
+
+  assert.match(profile, /if \(startupName && startupName\.length < 2\)/);
+  assert.match(profile, /if \(desiredRole && desiredRole\.length < 3\)/);
+  assert.doesNotMatch(profile, /Startup name is required/);
+  assert.doesNotMatch(profile, /Desired role is required/);
+  assert.match(profile, /when provided/);
 });
