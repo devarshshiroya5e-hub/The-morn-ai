@@ -18,6 +18,22 @@
 - [How to find a startup co-founder](https://mornai.work.gd/find-startup-co-founder/)
 - [AI workspace for startup founders](https://mornai.work.gd/ai-startup-workspace/)
 - [How to hire freelancers for your startup](https://mornai.work.gd/hire-startup-freelancers/)
+
+## Guides
+
+- [All guides](https://mornai.work.gd/guides/): the full list of MornAI guides
+- [How do I hire my first employee at a startup?](https://mornai.work.gd/guides/hire-first-employee-startup/)
+- [How much equity should I give my first employee?](https://mornai.work.gd/guides/first-employee-equity/)
+- [Should I find a co-founder or hire a freelancer?](https://mornai.work.gd/guides/co-founder-or-freelancer/)
+- [How do I write a startup job description?](https://mornai.work.gd/guides/write-startup-job-description/)
+- [Where can I find early-stage startup talent?](https://mornai.work.gd/guides/where-to-find-startup-talent/)
+- [What should I ask in a startup interview?](https://mornai.work.gd/guides/startup-interview-questions/)
+- [How do startups pay freelancers before funding?](https://mornai.work.gd/guides/pay-freelancers-before-funding/)
+- [Can I build an MVP with freelancers?](https://mornai.work.gd/guides/build-mvp-with-freelancers/)
+- [How do I check if a freelancer is good?](https://mornai.work.gd/guides/evaluate-a-freelancer/)
+- [What is the best AI workspace for a startup?](https://mornai.work.gd/guides/best-ai-workspace-for-startups/)
+- [Can an AI assistant act as a co-founder?](https://mornai.work.gd/guides/ai-assistant-as-co-founder/)
+- [How do I keep startup work organized with a small team?](https://mornai.work.gd/guides/organize-startup-work-small-team/)
 - [How to find the right people for your startup team](https://mornai.work.gd/guides/build-your-startup-team/)
 - [How video editors can find startup work](https://mornai.work.gd/guides/video-editors-startup-work/)
 

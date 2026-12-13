@@ -230,6 +230,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenAuth, onOpenPriv
                 ['/guides/build-your-startup-team/', 'Build your startup team'],
                 ['/for-skilled-contributors/', 'Find startup work'],
                 ['/guides/video-editors-startup-work/', 'Startup work for video editors'],
+                ['/guides/', 'All startup guides'],
+                ['/guides/hire-first-employee-startup/', 'Hiring your first employee'],
+                ['/guides/co-founder-or-freelancer/', 'Co-founder or freelancer'],
+                ['/guides/best-ai-workspace-for-startups/', 'Choosing an AI workspace'],
                 ['/about/', 'About MornAI'],
               ].map(([href, label]) => (
                 <a key={href} href={href} className="group flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-5 py-4 text-sm font-bold text-slate-800 shadow-sm transition hover:border-indigo-200 hover:text-indigo-700">
