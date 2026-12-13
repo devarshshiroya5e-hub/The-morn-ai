@@ -12,9 +12,7 @@ const robots = fs.readFileSync(path.join(publicDir, "robots.txt"), "utf8");
 
 const expectedUrls = [
   siteOrigin + "/",
-  siteOrigin + "/founders/",
   siteOrigin + "/for-startup-founders/",
-  siteOrigin + "/freelancers/",
   siteOrigin + "/for-skilled-contributors/",
   siteOrigin + "/guides/build-your-startup-team/",
   siteOrigin + "/guides/video-editors-startup-work/",
@@ -178,8 +176,6 @@ test("Firebase serves the sitemap stylesheet with an XSL content type", () => {
 test("legacy Firebase web.app URLs redirect to the custom domain and preserve the full URL", () => {
   const pages = [
     path.join(root, "index.html"),
-    path.join(publicDir, "founders", "index.html"),
-    path.join(publicDir, "freelancers", "index.html"),
     path.join(publicDir, "for-startup-founders", "index.html"),
     path.join(publicDir, "for-skilled-contributors", "index.html"),
     path.join(publicDir, "guides", "build-your-startup-team", "index.html"),

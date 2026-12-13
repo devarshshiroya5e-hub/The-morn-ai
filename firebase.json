@@ -7,6 +7,28 @@
         "**/.*",
         "**/node_modules/**"
       ],
+      "redirects": [
+        {
+          "source": "/founders",
+          "destination": "/for-startup-founders/",
+          "type": 301
+        },
+        {
+          "source": "/founders/**",
+          "destination": "/for-startup-founders/",
+          "type": 301
+        },
+        {
+          "source": "/freelancers",
+          "destination": "/for-skilled-contributors/",
+          "type": 301
+        },
+        {
+          "source": "/freelancers/**",
+          "destination": "/for-skilled-contributors/",
+          "type": 301
+        }
+      ],
       "rewrites": [
         {
           "source": "**",

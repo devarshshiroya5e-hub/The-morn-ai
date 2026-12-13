@@ -119,9 +119,7 @@ if (
 const namespace = 'xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"';
 const expectedUrls = [
   "https://mornai.work.gd/",
-  "https://mornai.work.gd/founders/",
   "https://mornai.work.gd/for-startup-founders/",
-  "https://mornai.work.gd/freelancers/",
   "https://mornai.work.gd/for-skilled-contributors/",
   "https://mornai.work.gd/guides/build-your-startup-team/",
   "https://mornai.work.gd/guides/video-editors-startup-work/",

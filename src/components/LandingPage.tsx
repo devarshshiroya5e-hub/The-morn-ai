@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion } from 'motion/react';
 import { Sparkles, BrainCircuit, Rocket, UsersRound, Target, BriefcaseBusiness, ArrowRight, ChevronDown, ChevronUp, ShieldCheck, Zap, Bot, BarChart3 } from 'lucide-react';
 import { BrandLogo } from './BrandLogo';
 import { useHydrated } from '../lib/useHydrated';
@@ -26,13 +26,20 @@ const FAQItem = ({ question, answer }: { question: string; answer: string }) => 
   const [isOpen, setIsOpen] = useState(false);
   return (
     <motion.div className="mornai-glass-card overflow-hidden rounded-2xl shadow-sm transition-shadow hover:shadow-md">
-      <button onClick={() => setIsOpen(!isOpen)} className="flex w-full items-center justify-between p-5 text-left">
+      <button onClick={() => setIsOpen(!isOpen)} aria-expanded={isOpen} className="flex w-full items-center justify-between p-5 text-left">
         <span className="font-bold text-slate-900">{question}</span>
         {isOpen ? <ChevronUp className="h-5 w-5 text-indigo-600" /> : <ChevronDown className="h-5 w-5 text-slate-400" />}
       </button>
-      <AnimatePresence initial={false}>
-        {isOpen && <motion.p initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="px-5 pb-5 text-sm leading-6 text-slate-500">{answer}</motion.p>}
-      </AnimatePresence>
+      {/* Answers stay in the server-rendered HTML so search engines and AI answer engines can read them. */}
+      <motion.div
+        initial={false}
+        animate={{ height: isOpen ? 'auto' : 0, opacity: isOpen ? 1 : 0 }}
+        transition={{ duration: 0.2, ease: 'easeInOut' }}
+        className="overflow-hidden"
+        aria-hidden={isOpen ? undefined : true}
+      >
+        <p className="px-5 pb-5 text-sm leading-6 text-slate-500">{answer}</p>
+      </motion.div>
     </motion.div>
   );
 };
@@ -92,7 +99,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenAuth, onOpenPriv
       <main className="relative z-10">
         <section className="px-5 pb-20 pt-20 text-center sm:px-8 sm:pt-24">
           <motion.div initial={hydrated ? { opacity: 0, y: 18 } : false} animate={{ opacity: 1, y: 0 }} transition={{ duration: .24 }} className="mx-auto max-w-5xl">
-            <span className="mornai-glass-pill inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-bold text-indigo-700"><UsersRound className="h-4 w-4" /> Meet the people your startup actually needs</span>
+            <span className="mornai-glass-pill inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-bold text-indigo-700"><UsersRound className="h-4 w-4" /> MornAI · Meet the people your startup actually needs</span>
             <motion.h1 initial={hydrated ? { opacity: 0, y: 25 } : false} animate={{ opacity: 1, y: 0 }} transition={{ delay: .04, duration: .28 }} className="mt-7 text-5xl font-extrabold leading-[1.02] tracking-[-.04em] text-slate-950 sm:text-6xl md:text-7xl">
               Find the people.<br /><span className="text-indigo-600">Build the company.</span>
             </motion.h1>
@@ -202,10 +209,34 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenAuth, onOpenPriv
           <div className="mx-auto max-w-3xl">
             <div className="text-center"><span className="text-xs font-bold uppercase tracking-[.22em] text-indigo-600">FAQ</span><h2 className="mt-4 text-4xl font-extrabold tracking-tight text-slate-950">Questions founders usually ask.</h2></div>
             <div className="mt-10 space-y-3">
-              <FAQItem question="What is MornAI?" answer="MornAI is a startup network and operating platform. Founders can find people for real startup work, while the AI layer keeps company context, planning and execution connected." />
-              <FAQItem question="Is MornAI mainly for AI teams?" answer="No. The core value is the human network. AI is the leverage layer that helps founders prepare, organize and continue the work after people connect." />
-              <FAQItem question="Who is it for?" answer="Founders who need skilled people, and contributors who want meaningful startup work with enough context to know what they are joining." />
-              <FAQItem question="Can human team members join?" answer="Yes. Talent can create a profile, add skills and discover startups or opportunities that match the kind of work they want to do." />
+              <FAQItem question="What is MornAI?" answer="MornAI is a startup network and AI workspace. Founders find real people for startup work, and an AI layer keeps company context, planning and execution connected." />
+              <FAQItem question="Is MornAI mainly for AI teams?" answer="No. The core value of MornAI is the human network. AI is the leverage layer that helps founders prepare, organize and continue the work after people connect." />
+              <FAQItem question="Who is MornAI for?" answer="MornAI is for startup founders who need co-founders, freelancers or specialists, and for contributors such as developers, designers, marketers and video editors who want early-stage startup work." />
+              <FAQItem question="Can freelancers and contributors join MornAI?" answer="Yes. Contributors create a profile, add their skills and discover startups and roles that match the work they want to do. MornAI does not guarantee hiring, funding or business results." />
+            </div>
+          </div>
+        </section>
+
+        <section className="bg-white px-5 py-16 sm:px-8" aria-labelledby="learn-more">
+          <div className="mx-auto max-w-6xl">
+            <h2 id="learn-more" className="text-3xl font-extrabold tracking-tight text-slate-950 sm:text-4xl">Learn more about MornAI</h2>
+            <p className="mt-3 max-w-2xl leading-7 text-slate-500">Guides for founders who need people, and for contributors who want startup work.</p>
+            <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {[
+                ['/for-startup-founders/', 'Find startup team members'],
+                ['/find-startup-co-founder/', 'Find a startup co-founder'],
+                ['/hire-startup-freelancers/', 'Hire startup freelancers'],
+                ['/ai-startup-workspace/', 'AI workspace for founders'],
+                ['/guides/build-your-startup-team/', 'Build your startup team'],
+                ['/for-skilled-contributors/', 'Find startup work'],
+                ['/guides/video-editors-startup-work/', 'Startup work for video editors'],
+                ['/about/', 'About MornAI'],
+              ].map(([href, label]) => (
+                <a key={href} href={href} className="group flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-5 py-4 text-sm font-bold text-slate-800 shadow-sm transition hover:border-indigo-200 hover:text-indigo-700">
+                  {label}
+                  <ArrowRight className="h-4 w-4 text-slate-300 transition group-hover:text-indigo-600" />
+                </a>
+              ))}
             </div>
           </div>
         </section>
@@ -225,6 +256,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenAuth, onOpenPriv
           <div className="flex flex-wrap items-center justify-center gap-4">
             <a href="/for-startup-founders/" className="font-semibold text-slate-500 transition-colors hover:text-indigo-600">For startup founders</a>
             <a href="/for-skilled-contributors/" className="font-semibold text-slate-500 transition-colors hover:text-indigo-600">For skilled contributors</a>
+            <a href="/find-startup-co-founder/" className="font-semibold text-slate-500 transition-colors hover:text-indigo-600">Find a co-founder</a>
             <a href="/about/" className="font-semibold text-slate-500 transition-colors hover:text-indigo-600">About MornAI</a>
             <a href="/guides/build-your-startup-team/" className="font-semibold text-slate-500 transition-colors hover:text-indigo-600">Startup team guide</a>
             <a href="/guides/video-editors-startup-work/" className="font-semibold text-slate-500 transition-colors hover:text-indigo-600">Video editor guide</a>

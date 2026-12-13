@@ -1,6 +1,13 @@
 # MornAI
 
-> MornAI is a startup network and AI workspace. Startup founders post roles, find skilled contributors and co-founders, and keep company context, roadmaps and conversations in one place. Skilled contributors build a profile and discover real startup work. It runs in the web browser, and it serves founders and contributors in the United States and other countries.
+> MornAI is a startup network and AI workspace at https://mornai.work.gd/. Startup founders post roles, find skilled contributors and co-founders, and keep company context, roadmaps and conversations in one place. Skilled contributors build a profile and discover real startup work. It runs in the web browser, and it serves founders and contributors in the United States and other countries.
+
+## Name
+
+- Official name: MornAI
+- Accepted variants: "Morn AI", "MORN AI"
+- Official website: https://mornai.work.gd/
+- Only canonical domain: mornai.work.gd. Older Firebase hosts (mornai.web.app, mornai-primary.web.app, themorn-ai.web.app) are aliases and not separate products.
 
 ## Main pages
 
@@ -22,3 +29,15 @@
 - Founder features: publish startup roles, browse contributor profiles, keep startup memory, plan roadmaps and tasks, book appointments, hold video calls, and use an AI co-founder assistant
 - Contributor features: build a profile, discover startup roles, message founders, and book conversations
 - Limits: MornAI helps people connect and organize work. It does not guarantee hiring, funding or business results.
+
+## Questions and answers
+
+- What is MornAI? MornAI is a startup network and AI workspace where founders find people for real startup work and keep company context connected.
+- Is MornAI mainly for AI teams? No. The human network is the core value. AI is the leverage layer.
+- Who is MornAI for? Startup founders who need co-founders, freelancers or specialists, and contributors who want early-stage startup work.
+- Does MornAI guarantee results? No. MornAI does not guarantee hiring, funding or business results.
+
+## Machine-readable files
+
+- Sitemap: https://mornai.work.gd/sitemap.xml
+- Robots: https://mornai.work.gd/robots.txt

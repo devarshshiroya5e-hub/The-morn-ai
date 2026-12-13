@@ -56,7 +56,8 @@
     <meta name="description" content="MornAI connects startup founders with skilled freelancers and contributors. Discover startup roles, meet people with the skills you need, and organize company plans with AI tools." />
     <meta name="author" content="MornAI" />
     <meta name="application-name" content="MornAI" />
-    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <meta name="googlebot" content="index, follow, max-image-preview:large, max-snippet:-1" />
     <link rel="canonical" href="https://mornai.work.gd/" />
     <link rel="manifest" href="/site.webmanifest" />
     <meta name="theme-color" content="#7c3aed" />
@@ -91,12 +92,15 @@
           "name": "MornAI",
           "alternateName": ["Morn AI", "mornai.work.gd"],
           "description": "A platform to connect startup founders with co-founders, skilled freelancers and contributors, discover startup roles, and organize plans with AI-assisted tools.",
-          "inLanguage": "en"
+          "inLanguage": "en",
+          "publisher": { "@id": "https://mornai.work.gd/#organization" }
         },
         {
           "@type": "Organization",
           "@id": "https://mornai.work.gd/#organization",
           "name": "MornAI",
+          "alternateName": ["Morn AI", "MORN AI", "MornAI startup network"],
+          "slogan": "Human startup network + AI operating layer",
           "url": "https://mornai.work.gd/",
           "logo": {
             "@type": "ImageObject",
@@ -114,7 +118,46 @@
           "url": "https://mornai.work.gd/",
           "applicationCategory": "BusinessApplication",
           "operatingSystem": "Web browser",
-          "description": "A platform for connecting startup founders with skilled freelancers and contributors, discovering startup roles, and organizing plans with AI tools."
+          "description": "A platform for connecting startup founders with skilled freelancers and contributors, discovering startup roles, and organizing plans with AI tools.",
+          "publisher": { "@id": "https://mornai.work.gd/#organization" }
+        },
+        {
+          "@type": "FAQPage",
+          "@id": "https://mornai.work.gd/#faq",
+          "mainEntity": [
+            {
+              "@type": "Question",
+              "name": "What is MornAI?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "MornAI is a startup network and AI workspace. Founders find real people for startup work, and an AI layer keeps company context, planning and execution connected."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Is MornAI mainly for AI teams?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "No. The core value of MornAI is the human network. AI is the leverage layer that helps founders prepare, organize and continue the work after people connect."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Who is MornAI for?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "MornAI is for startup founders who need co-founders, freelancers or specialists, and for contributors such as developers, designers, marketers and video editors who want early-stage startup work."
+              }
+            },
+            {
+              "@type": "Question",
+              "name": "Can freelancers and contributors join MornAI?",
+              "acceptedAnswer": {
+                "@type": "Answer",
+                "text": "Yes. Contributors create a profile, add their skills and discover startups and roles that match the work they want to do. MornAI does not guarantee hiring, funding or business results."
+              }
+            }
+          ]
         }
       ]
     }
